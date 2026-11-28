@@ -47,17 +47,27 @@ def resolved_mask(idx: pd.DatetimeIndex, h: int, cutoff: pd.Timestamp, span_days
     return (tgt < cutoff) & (idx >= cutoff - pd.Timedelta(days=span_days))
 
 
-def gbm_monthly(idx, X, y, h, seed=0):
+def _gbm_job(args):
+    Xtr, ytr, Xte, seed = args
+    g = HistGradientBoostingRegressor(loss="absolute_error", max_iter=300, learning_rate=0.05,
+                                      max_leaf_nodes=15, min_samples_leaf=20, random_state=seed)
+    g.fit(Xtr, ytr)
+    return g.predict(Xte)
+
+
+def gbm_monthly(idx, X, y, h, pool=None, seed=0):
     pred = np.full(len(idx), np.nan)
+    jobs, slots = [], []
     for m0, m1 in zip(MONTHS[:-1], MONTHS[1:]):
         tr = resolved_mask(idx, h, m0) & np.isfinite(y) & np.all(np.isfinite(X), axis=1)
         te = (idx >= m0) & (idx < m1) & np.all(np.isfinite(X), axis=1)
         if tr.sum() < 100 or te.sum() == 0:
             continue
-        g = HistGradientBoostingRegressor(loss="absolute_error", max_iter=300, learning_rate=0.05,
-                                          max_leaf_nodes=15, min_samples_leaf=20, random_state=seed)
-        g.fit(X[tr][:, 1:], y[tr])
-        pred[te] = g.predict(X[te][:, 1:])
+        jobs.append((X[tr][:, 1:], y[tr], X[te][:, 1:], seed))
+        slots.append(te)
+    results = pool.map(_gbm_job, jobs) if pool is not None else map(_gbm_job, jobs)
+    for te, p in zip(slots, results):
+        pred[te] = p
     return pred
 
 
@@ -138,7 +148,7 @@ def run_area(area: str, pool, quick: bool = False):
         idx, X, yT, yt, _ = design_short_term(d, h, area)
         org = np.arange(len(idx))
         rls = run_direct_rls(X, yT, org, h, lam_st, 1e-2)
-        gbm = np.full(len(idx), np.nan) if quick else gbm_monthly(idx, X, yT, h)
+        gbm = np.full(len(idx), np.nan) if quick else gbm_monthly(idx, X, yT, h, pool)
         df = pd.DataFrame({"origin": idx, "h": h, "y": yT, "persistence": yt, "rls": rls, "gbm": gbm})
         if h in ST_PROB_H:
             G = gaussian_ewma(rls, yT, org, h, decay=0.995)
@@ -166,7 +176,7 @@ def run_area(area: str, pool, quick: bool = False):
     for th in range(24):
         idx, o, h, X, yT, _ = design_day_ahead(d, th, area)
         rls = run_direct_rls(X, yT, o, h, lam_da, 1e-2)
-        gbm = np.full(len(idx), np.nan) if quick else gbm_monthly(idx, X, yT, h)
+        gbm = np.full(len(idx), np.nan) if quick else gbm_monthly(idx, X, yT, h, pool)
         diur = d["co2"].to_numpy()[o + h - 24 * int(np.ceil(h / 24))]
         prog = d["co2_prog"].to_numpy()[o + h]
         target_time = d.index[o + h]

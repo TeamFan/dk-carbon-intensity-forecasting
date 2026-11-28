@@ -21,30 +21,30 @@ schedule deferrable data-centre load. Three questions are studied:
 | | DK1 | DK2 |
 |---|---|---|
 | Day-ahead MAE, diurnal persistence (g CO₂/kWh) | 47.9 | 27.3 |
-| Day-ahead MAE, adaptive ARX by recursive least squares | **27.5** (−43%) | **18.2** (−33%) |
-| Day-ahead MAE, gradient-boosted trees (monthly refit) | 29.3 | 17.6 |
-| Pooled coverage of the nominal 90% interval: Gaussian / quantile regression / QR + adaptive conformal | 89.4 / 88.5 / **90.0** % | 90.7 / 83.7 / **90.5** % |
-| same, hours in the top quintile of the forecast | 85.2 / 91.4 / 92.3 % | 85.5 / 89.4 / 91.0 % |
-| Simulated scheduling: share of the perfect-information reduction in accounted CO₂ (persistence → adaptive ARX) | 17% → **65%** | 19% → **67%** |
-| Fleet of 30 sites: energy of a single-envelope plan that sites cannot deliver | 7.6% | 7.8% |
+| Day-ahead MAE, adaptive ARX by recursive least squares | **27.9** (−42%) | **18.4** (−33%) |
+| Day-ahead MAE, gradient-boosted trees (monthly refit) | 29.7 | 17.9 |
+| Pooled coverage of the nominal 90% interval: Gaussian / quantile regression / QR + adaptive conformal | 89.5 / 88.5 / **90.0** % | 90.7 / 83.7 / **90.5** % |
+| same, hours in the top quintile of the forecast | 85.3 / 91.5 / 92.2 % | 85.5 / 89.3 / 91.0 % |
+| Simulated scheduling: share of the perfect-information reduction in accounted CO₂ (persistence → adaptive ARX) | 17% → **62%** | 19% → **65%** |
+| Fleet of 30 sites: energy of a single-envelope plan that sites cannot deliver | 7.6% | 7.9% |
 
 * The adaptive ARX model is significantly better than diurnal persistence in
   both zones and than the trees in DK1 (Diebold–Mariano, p < 10⁻⁴); in DK2 the
-  difference to the trees is not significant (p = 0.09). For the hourly-issued
+  difference to the trees is not significant (p = 0.14). For the hourly-issued
   product the trees are more accurate at every horizon.
 * A Gaussian distribution with recursive variance is calibrated on average but
   covers only about 85% in high-intensity hours; quantile regression with an
   adaptive conformal correction gives pooled coverage of 90.0–90.5% and about 91–92%
   in those hours.
 * Scheduling 6 MWh of deferrable daily load on the adaptive forecast cuts the
-  emissions of that energy by 25.9% (DK1) and 23.4% (DK2) relative to uniform
-  operation. Mean–CVaR schedules on Gaussian-copula scenarios lower the 95th
-  percentile of the daily regret only slightly (DK1: 228 → 227 kg) at a cost of
-  1.5–1.7 percentage points of mean reduction.
+  emissions of that energy by 24.4% (DK1) and 22.6% (DK2) relative to uniform
+  operation. Mean–CVaR schedules on Gaussian-copula scenarios keep the 95th
+  percentile of the daily regret nearly flat (DK1: 255 → 256 kg; DK2: 158 → 150 kg)
+  at a cost of 1.4–1.7 percentage points of mean reduction.
 * A single virtual-battery envelope (summed power and cumulative-energy bounds)
   over-states the fleet's flexibility: on every test day part of the aggregate
   plan cannot be executed by the sites; grouping sites with similar windows
-  helps only gradually (6.6% undeliverable with 10 groups in DK1).
+  helps only gradually (6.7% undeliverable with 10 groups in DK1).
 
 Emission figures use Energinet's average intensity of consumed electricity
 (location-based accounting); they are not marginal emission reductions of the
