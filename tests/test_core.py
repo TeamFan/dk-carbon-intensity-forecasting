@@ -59,7 +59,9 @@ class TestQuantiles(unittest.TestCase):
         y2 = y.copy()
         y2[600:] = 50.0
         a2 = aci_widen(lo, hi, y2, org, h, 0.1, min_scores=50)
-        np.testing.assert_allclose(a1[0][:600 - h + 1], a2[0][:600 - h + 1])
+        np.testing.assert_allclose(a1[0][:600 + h], a2[0][:600 + h])
+        np.testing.assert_allclose(a1[1][:600 + h], a2[1][:600 + h])
+        self.assertFalse(np.allclose(a1[0][600 + h:], a2[0][600 + h:]))
 
 
 class TestScheduling(unittest.TestCase):

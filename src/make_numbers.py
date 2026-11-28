@@ -74,8 +74,8 @@ def main():
             m[f"{t}cShortMax{n}"] = fmt(c[k]["shortfall_max_pct"])
             m[f"{t}cOpt{n}"] = fmt(c[k]["planned_optimism_pct"])
             m[f"{t}cDaysShort{n}"] = fmt(c[k]["days_with_shortfall_pct"], 0)
-        m[f"{t}flagged"] = str(json.loads((RES / "forecasts" / f"meta_{area}.json").read_text())["flagged_hours"])
         meta = json.loads((RES / "forecasts" / f"meta_{area}.json").read_text())
+        m[f"{t}flagged"] = str(meta["flagged_hours"])
         m[f"{t}lamST"], m[f"{t}lamDA"] = str(meta["lambda_ST"]), str(meta["lambda_DA"])
     REP.mkdir(exist_ok=True)
     lines = [f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in sorted(m.items())]

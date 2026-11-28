@@ -45,6 +45,8 @@ def dm_test(loss_a, loss_b, lag):
     v = dc @ dc / n
     for k in range(1, lag + 1):
         v += 2 * (1 - k / (lag + 1)) * (dc[k:] @ dc[:-k]) / n
+    if n == 0 or v <= 0.0:
+        return 0.0, 1.0
     stat = d.mean() / np.sqrt(v / n)
     return float(stat), float(2 * (1 - norm.cdf(abs(stat))))
 

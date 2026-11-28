@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -52,10 +53,13 @@ def month_starts(start: str, end: str):
     s = pd.Timestamp(start)
     e = pd.Timestamp(end)
     edges = list(pd.date_range(s, e, freq="MS"))
-    if edges[0] != s:
-        edges = [s] + edges
-    if edges[-1] != e:
-        edges.append(e)
+    if not edges:
+        edges = [s, e]
+    else:
+        if edges[0] != s:
+            edges = [s] + edges
+        if edges[-1] != e:
+            edges.append(e)
     return [(a.strftime("%Y-%m-%dT%H:%M"), b.strftime("%Y-%m-%dT%H:%M")) for a, b in zip(edges[:-1], edges[1:])]
 
 
