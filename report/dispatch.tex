@@ -1,0 +1,134 @@
+\section{When should work move between zones?}
+A dispatcher can exploit an error common to both zones if their relative
+ordering remains predictable. Conversely, small errors of opposite signs may
+reverse the preferred destination. I therefore evaluate the DK1 minus DK2
+spread and compare identical workloads with and without placement freedom.
+There are 963 common complete delivery days from 2 January 2024 through
+29 September 2026. A day enters the comparison if both zones have all 24
+observations and all three base predictions. The sample includes 356, 345
+and 262 days in successive years. Outages can change this composition.
+
+\subsection{Learning the relative signal}
+For each zone, write $a$ for ARX and $b$ for the trees. The forecast
+$b+w(a-b)$ uses one weight across delivery hours. Least squares on complete
+paired days from $D-91$ through $D-2$ gives
+\[
+ w=\left[\frac{\sum (a-b)(y-b)}{\sum (a-b)^2}\right]_{[0,1]} .
+\]
+The brackets project onto the unit interval. A zero denominator gives equal
+weights. At 16:00 UTC on $D-1$ the last eight hours of that day are still
+unknown. Both fitting and calibration stop at $D-2$ and require at least 60
+complete days. Mean ARX weights are 0.69 in DK1 and 0.56 in DK2.
+
+Let $e_{dh}$ be the realised spread minus its combined forecast for day $d$
+and hour $h$. For each hour, take the $\lceil0.9(m+1)\rceil$-th smallest
+$|e_{dh}|$ over $m$ complete past days in the same window. Using this radius
+around the predicted spread covers 90.52\% of hours but covers all 24 hours
+on only 38.94\% of days. Calibrating instead on $\max_h|e_{dh}|$ yields
+91.59\% simultaneous coverage. Mean full width rises from 123.6 to
+222.6\,\gk. These are rolling empirical frequencies. Serial dependence and
+drift preclude a direct exchangeability argument for future coverage.
+
+\subsection{A fleet with a shared transfer limit}
+Each of 50 pairs contains one site in each zone. A pair draws a common
+window length uniformly from 6 to 12 hours and a uniform start among feasible
+integer hours (seed 42). Windows stay fixed throughout the replay. Each site
+owns three one-hour, 1\,MW jobs and can run one at a time. At most two
+jobs per pair and 30 across the fleet may move. A transfer carries a
+hypothetical accounting cost $\tau=5$ kg per job. Identical jobs within
+a pair make opposite transfers redundant.
+
+Let $C_{iz}(k)$ sum the $k$ cheapest hourly intensities in pair $i$'s
+window in zone $z$. In kg, the dispatch problem is
+\[
+ \min_{u_i\in\{-2,-1,0,1,2\}}
+ \sum_i\{C_{i1}(3+u_i)+C_{i2}(3-u_i)+\tau|u_i|\},
+ \qquad \sum_i |u_i|\le 30 .
+\]
+The increments of each $C$ are sorted slot prices and hence nondecreasing.
+Starting at zero, a pair can have positive savings in at most one direction.
+A first transfer releases the donor's third slot and occupies the receiver's
+fourth. A second releases the second and occupies the fifth. Savings decrease
+weakly in that order. Sorting positive marginal savings across pairs and
+taking up to 30, breaking ties in prefix order, therefore attains the upper
+bound obtained by ignoring the prefix constraints. Assigning each site's
+cheapest required slots constructs a feasible schedule. With a fixed 24-hour
+grid the cost is $O(n\log n)$ for $n$ sites. The pairing assumption confines
+this result to workloads that share deadlines and can run at either site.
+
+\subsection{Counterfactual costs and delayed feedback}
+\begin{table}[ht]
+\centering
+\caption{Matched-day replay. Errors are in \gk. Cost includes transfers and
+is divided by 300\,MWh each day. Perfect information faces the same cap.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Policy & Zone MAE & Spread MAE & Moves/day & kg CO$_2$/MWh \\
+\midrule
+Diurnal persistence & 37.43 & 38.97 & 28.90 & 76.02 \\
+Trees & 23.80 & 30.35 & 28.44 & 68.82 \\
+Adaptive ARX & 23.18 & 29.19 & 29.05 & 67.85 \\
+Combination, local only & 22.11 & 27.86 & 0 & 70.77 \\
+Combination, transferable & 22.11 & 27.86 & 29.01 & 67.43 \\
+Perfect information & --- & --- & 28.91 & 58.72 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Allowing placement saves 3.33\,kg/MWh (4.71\%) on average, although it
+increases cost on 167 days. A paired circular block bootstrap of daily
+differences gives a 95\% percentile interval of $[2.94,3.73]$ with seven-day
+blocks and $[2.74,3.91]$ with 28-day blocks (2,000 draws, missing dates
+retained in the calendar and omitted from each mean). Replacing ARX with
+the combination at the same cap saves 0.42\,kg/MWh $[0.28,0.56]$ with
+seven-day blocks. These intervals describe sampling variability conditional
+on the fitted forecasts and fleet. Reoptimising at tolls of 0, 15 and 30 kg
+gives placement gains of 3.82, 2.46 and 1.51\,kg/MWh. The largest gains
+thus come from access to different locations.
+
+Can a daily selector anticipate the days on which local execution wins?
+The actions are local and transferable dispatch with the combined forecast.
+For action $a$, let $c_a$ denote realised cost per MWh. The context $x$
+contains an intercept, predicted placement gain divided by 10, mean absolute
+ARX--tree disagreement divided by 20 and mean hourly spread radius divided
+by 50. I initialise $A_a=I$, $b_a=0$, choose the largest
+$x^\top A_a^{-1}b_a+0.25\sqrt{x^\top A_a^{-1}x}$, and add $xx^\top$
+and $x(\widehat c_{\rm local}-c_a)/50$ to the respective statistics once
+the day resolves. Updating only the chosen action permits transfers on
+97.0\% of days and costs 67.48\,kg/MWh. Updating both using the public
+intensity curves costs 67.44. The former's paired excess over always allowing
+transfers is 0.042\,kg/MWh (seven-day interval $[-0.003,0.114]$).
+The extra selection step offers little here.
+
+\subsection{A regret benchmark}
+A second selector uses exponential weights \cite{auer2002} in four separate
+streams indexed by calendar parity and whether predicted gain reaches
+5\,kg/MWh. Parity ensures feedback arrives before the stream is used again.
+For a fixed replay of $T$ observations spanning $H$ calendar days, let
+$\ell_a=[c_a/300]_{[0,1]}$. Clipping is inactive for both actions here.
+With $q$ the normalised weights (initially uniform), sample $A$ from
+$p=(1-\gamma)q+\gamma(1/2,1/2)$, where $\gamma=\min(0.05,2/\sqrt H)$.
+Multiply each weight by $\exp(-\eta\widehat\ell_a)$ with
+$\widehat\ell_a=\ell_A\mathbf1\{A=a\}/p_a$ and
+$\eta=\sqrt{4(1-\gamma)\log(2)/H}$.
+
+Against the best fixed action in each stream the expected cumulative
+normalised excess loss is bounded by
+\[
+ 4\log(2)/\eta+\eta T/(1-\gamma)+\gamma T .
+\]
+Indeed, bounding the log weight sum above using $e^{-v}\le1-v+v^2/2$
+for $v\ge0$ and below by the comparator's log weight gives
+$\log(2)/\eta$ per stream plus half the learning rate times the sum of
+$q$-weighted second moments. Conditional unbiasedness and
+$\sum_a q_a\ell_a^2/p_a\le2/(1-\gamma)$ give the first two terms.
+Mixing costs at most $\gamma$ per round. This $O(\sqrt H)$ bound concerns a
+fixed context partition. It gives no comparison with a clairvoyant scheduler.
+Across 500 runs the selector costs 69.05\,kg/MWh (between-run standard
+deviation 0.08). Transfers help on average in both contexts, so exploration
+carries a measurable cost.
+
+For 100, 500 and 1,000 sites, median dispatch times were 0.040, 0.138 and
+0.256\,ms, with 95th percentiles 0.044, 0.148 and 0.272\,ms on an arm64 Mac
+(Python 3.12, NumPy 2.3.5, 20 warm-ups and 500 calls per size). This measures
+in-memory slot assignment and sorting. Deployment latency would also include
+telemetry, communication and job transfer.
