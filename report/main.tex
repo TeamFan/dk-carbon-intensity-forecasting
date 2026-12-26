@@ -72,7 +72,11 @@ Dataset & Use & Availability assumed\\
 
 The \emph{short-term} product is issued every hour $t$ for $t+h$, $h=1,\dots,12$; every input it uses for target hour $t+h$ is available at $t$ under Table~\ref{tab:data}.
 The \emph{day-ahead} product is issued after the hour 15:00--16:00 UTC of day $D-1$ for the 24 UTC hours of day $D$ ($h=9,\dots,32$); it is the input to the scheduling study.
-Energinet's archived prognosis (\texttt{CO2EmisProg}) is updated from production schedules during the day and only its last update, which can be made shortly before delivery, is stored; its day-ahead MAE of \DKadaMaeProg{} (DK1) and \DKbdaMaeProg{} \gk{} (DK2) therefore reflects intraday information and is reported only as a reference, not as a competing day-ahead forecast.
+Energinet updates its archived prognosis (\texttt{CO2EmisProg}) from
+production schedules throughout the day. The archive retains the final
+update, which may arrive shortly before delivery. Its MAE of
+\DKadaMaeProg{} in DK1 and \DKbdaMaeProg{} \gk{} in DK2 thus provides
+an intraday reference for the day-ahead errors.
 
 The adaptive models start on 1 January 2023; the first half of 2023 is a burn-in period, the second half selects the forgetting factors using targets observed by year end, and all reported scores are computed on 1 January 2024--30 September 2026.
 
@@ -276,7 +280,27 @@ advantage of the combined forecast is smaller than the gain from placement
 freedom. A site operator can compare the latter with the energy and service
 cost of transfer on its own network.
 
-The gap between feasible and aggregate schedules depends on the structure retained in the model. A summed envelope loses the link between jobs and time windows. The flow construction retains that link for divisible energy. The paired model instead treats each job as indivisible and requires a common window within a pair. Cooling, heterogeneous hardware and communication limits can couple decisions across hours. A larger model could combine thermal flexibility functions \cite{junker2018,madsen2025} with coherent forecasts across time scales \cite{ronlev2026}.
+The two-zone trial puts these effects on the same scale. With transfer
+capacity already available, combining forecasts saves an average of
+0.42\,kg/MWh over ARX. Giving the combined forecast access to both
+zones saves 3.33\,kg/MWh over local execution. The second comparison
+changes the feasible assignments. Its value depends on the transfer
+agreement. At a fixed reservation charge of 4\,kg/MWh, enabling
+transfers every day incurs a loss on average. Enabling them only
+when the forecast saving covers the charge retains a gain of
+0.82\,kg/MWh. A validation criterion for this decision could weight
+errors near the reservation threshold by the cost of choosing the
+wrong action.
+
+Forecast calibration also depends on the duration of a commitment.
+An hourly interval is useful for a job that can move again in an hour.
+A day-long commitment exposes the operator to errors at any of the
+24 delivery hours. The drop from 90.52\% hourly coverage to 38.94\%
+whole-day coverage shows how often the hour-by-hour bands miss at least
+one spread. Calibrating the maximum error raises whole-day coverage to
+91.59\% at the cost of wider bands.
+
+The gap between feasible and aggregate schedules depends on the structure retained in the model. A summed envelope loses the link between jobs and time windows. The flow construction retains that link for divisible energy. The paired model treats each job as indivisible and requires a common window within a pair. Cooling, heterogeneous hardware and communication limits can couple decisions across hours. A larger model could combine thermal flexibility functions \cite{junker2018,madsen2025} with coherent forecasts across time scales \cite{ronlev2026}.
 
 The matched-day comparison removes days with missing observations or
 predictions in either zone. A service running every day would need a
