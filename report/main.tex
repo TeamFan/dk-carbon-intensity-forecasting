@@ -18,7 +18,7 @@
 \newcommand{\gk}{g\,CO$_2$/kWh}
 
 \title{Probabilistic Forecasting of Danish Grid Carbon Intensity\\and Its Value for Flexible Data-Centre Load}
-\author{Xiangyu Luo\\\small\href{https://github.com/TeamFan/dk-carbon-intensity-forecasting}{github.com/TeamFan/dk-carbon-intensity-forecasting}}
+\author{Xiangyu Luo}
 \date{}
 
 \begin{document}
@@ -50,7 +50,11 @@ A day-ahead forecast determines when a flexible job runs. In a fleet it can also
 
 
 \label{sec:data}
-All data are public and were downloaded from Energi Data Service (Energinet) for 1 January 2023 to 30 September 2026, at hourly resolution in UTC (Table~\ref{tab:data}).
+I use \href{https://www.energidataservice.dk/}{Energinet's Energi Data Service}
+from 1 January 2023 to 30 September 2026 (Table~\ref{tab:data}).
+Hourly observations use UTC. The \href{https://www.energidataservice.dk/guides/api-guides}{API}
+interprets the end date as midnight in Copenhagen, leaving the final two
+UTC hours of 30 September empty. Only complete days enter the placement study.
 The target is the hourly mean of the five-minute series \texttt{CO2Emis}, the average emission intensity of consumed electricity under the 125\% method.
 Energinet states that these values come from upscaled real-time measurements and that errors are not corrected; hours with fewer than 9 of 12 values are left missing, and values that are negative or form deviations from the trailing five-hour median of more than 100\,\gk{} not shared by Energinet's own schedule-based estimate are removed (\DKaflagged{} hours in DK1 and \DKbflagged{} in DK2, four at daylight-saving transitions).
 
