@@ -21,7 +21,13 @@ def load(area: str) -> pd.DataFrame:
     # Energinet notes that realised values contain uncorrected measurement errors.
     # Flag physically impossible values and isolated spikes that the operator's own
     # schedule-based estimate does not share (typical at DST transitions).
-    med = d["co2"].rolling(5, center=True, min_periods=3).median()
+    return screen(d)
+
+
+def screen(d: pd.DataFrame) -> pd.DataFrame:
+    """Filter observations with information through the end of each hour."""
+    d = d.copy()
+    med = d["co2"].rolling(5, min_periods=3).median()
     spike = ((d["co2"] - med).abs() > 100) & ((d["co2"] - d["co2_prog"]).abs() > 100)
     bad = (d["co2"] < 0) | spike
     d["flag"] = bad.astype(int)
@@ -63,10 +69,10 @@ def _delivery_day_available(idx: pd.DatetimeIndex, origin_pos: np.ndarray, targe
     utc = idx.tz_localize("UTC") if idx.tz is None else idx.tz_convert("UTC")
     loc = utc.tz_convert("Europe/Copenhagen")
     issue_loc = (utc[origin_pos] + pd.Timedelta(hours=1)).tz_convert("Europe/Copenhagen")
-    tgt_day = loc[target_pos].normalize()
+    tgt_day = loc[target_pos].tz_localize(None).normalize()
     # Local date D_loc clears at 12:00 local time on D_loc - 1 day (DST-safe via date arithmetic)
     clear_loc = (tgt_day - pd.Timedelta(days=1)) + pd.Timedelta(hours=12)
-    return np.asarray(issue_loc >= clear_loc, dtype=bool)
+    return np.asarray(issue_loc.tz_localize(None) >= clear_loc, dtype=bool)
 
 
 def design_short_term(d: pd.DataFrame, h: int, area: str) -> tuple:

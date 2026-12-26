@@ -8,8 +8,6 @@ pair (x_t, y_{t+h}) only once y_{t+h} has been observed, i.e. at time t+h.
 from __future__ import annotations
 
 import numpy as np
-from scipy.optimize import linprog
-from scipy.stats import norm
 
 
 # --------------------------------------------------------------------------
@@ -68,6 +66,7 @@ def quantile_regression(X: np.ndarray, y: np.ndarray, tau: float,
     w = np.ones(n) if w is None else w
     # variables: b+ (d), b- (d), u+ (n), u- (n)
     c = np.concatenate([np.zeros(2 * d), tau * w, (1 - tau) * w])
+    from scipy.optimize import linprog
     from scipy.sparse import csr_matrix, hstack, identity
     Xs = csr_matrix(X)
     I = identity(n, format="csr")
@@ -148,6 +147,7 @@ def gaussian_copula_scenarios(Q: np.ndarray, taus: np.ndarray, R: np.ndarray,
     H = Q.shape[0]
     L = np.linalg.cholesky(R + 1e-8 * np.eye(H))
     Z = rng.standard_normal((n_scen, H)) @ L.T
+    from scipy.stats import norm
     U = norm.cdf(Z)
     S = np.empty_like(U)
     for k in range(H):

@@ -24,8 +24,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
-from sklearn.ensemble import HistGradientBoostingRegressor
 
 from features import (TEST_END, TRAIN_END, VALID_END, design_day_ahead,
                       design_short_term, load)
@@ -49,6 +47,7 @@ def resolved_mask(idx: pd.DatetimeIndex, h: int, cutoff: pd.Timestamp, span_days
 
 def _gbm_job(args):
     Xtr, ytr, Xte, seed = args
+    from sklearn.ensemble import HistGradientBoostingRegressor
     g = HistGradientBoostingRegressor(loss="absolute_error", max_iter=300, learning_rate=0.05,
                                       max_leaf_nodes=15, min_samples_leaf=20, random_state=seed)
     g.fit(Xtr, ytr)
@@ -87,6 +86,7 @@ def gaussian_ewma(pred, y, origins, h, decay):
             j += 1
         if have >= 30:
             sd[i] = np.sqrt(v)
+    from scipy.stats import norm
     return pred[:, None] + sd[:, None] * norm.ppf(TAUS)[None, :]
 
 
@@ -123,7 +123,7 @@ def choose_lambda(builder, keys, product):
         for k in keys:
             idx, X, y, org, h = builder(k)
             p = run_direct_rls(X, y, org, h, lam, 1e-2)
-            val = (idx >= TRAIN_END) & (idx < VALID_END)
+            val = (idx >= TRAIN_END) & (idx + pd.Timedelta(hours=h) < VALID_END)
             errs.append(np.nanmean(np.abs(y - p)[val]))
         scores[lam] = float(np.mean(errs))
     best = min(scores, key=scores.get)
