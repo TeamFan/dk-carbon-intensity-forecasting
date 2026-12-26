@@ -1,6 +1,6 @@
 # Forecasting Danish grid carbon intensity for flexible data-centre load
 
-[Report](report/main.pdf) · [Download PDF](https://github.com/TeamFan/dk-carbon-intensity-forecasting/raw/refs/heads/main/report/main.pdf) · [LaTeX](report/main.tex) · [Results](results/) · [Citation](CITATION.cff)
+[Read PDF](https://teamfan.github.io/dk-carbon-intensity-forecasting/danish-carbon-intensity.pdf) · [GitHub](report/main.pdf) · [LaTeX](report/main.tex) · [Results](results/) · [Citation](CITATION.cff)
 
 When does a better carbon forecast change where a computing job should run?
 The study follows a delivery day in western and eastern Denmark (DK1 and
