@@ -1,4 +1,5 @@
 data/raw/
+data/processed/
 data/download.log
 results/run_forecast.log
 results/forecasts/st_*.csv.gz

@@ -1,13 +1,10 @@
 """Cleaning and information-set-consistent design matrices."""
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
-PROC = ROOT / "data" / "processed"
+from data import read_hourly
 
 TRAIN_END = pd.Timestamp("2023-07-01")   # burn-in for the adaptive models
 VALID_END = pd.Timestamp("2024-01-01")   # hyper-parameters chosen on 2023H2
@@ -16,7 +13,7 @@ DA_ISSUE_HOUR = 15                       # forecast issued after hour 15:00-16:0
 
 
 def load(area: str) -> pd.DataFrame:
-    d = pd.read_csv(PROC / f"hourly_{area}.csv.gz", index_col=0, parse_dates=True)
+    d = read_hourly(area)
     d = d.asfreq("h")
     # Energinet notes that realised values contain uncorrected measurement errors.
     # Flag physically impossible values and isolated spikes that the operator's own

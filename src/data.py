@@ -8,13 +8,14 @@ Sources (all public, no key):
   Elspotprices   hourly day-ahead price (until 2025-09-30)
   DayAheadPrices 15-min day-ahead price (from 2025-10-01), averaged to hours
 
-All timestamps are UTC interval starts.
+Observation timestamps are UTC interval starts. The service interprets
+request bounds in Danish local time. Prices stay in the local cache.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import time
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,82 +27,84 @@ API = "https://api.energidataservice.dk/dataset/"
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 PROC = ROOT / "data" / "processed"
+SIGNALS = ROOT / "data" / "signals"
+START, END = "2023-01-01T00:00", "2026-10-01T00:00"
+SWITCH = "2025-10-01T00:00"
 AREAS = ("DK1", "DK2")
 NEIGHBOURS = ("DE", "NO2", "SE3", "SE4")   # interconnected bidding zones
 
 
-def fetch(dataset: str, start: str, end: str, areas=AREAS, columns: str | None = None) -> pd.DataFrame:
+def fetch(dataset: str, start: str, end: str, areas=AREAS,
+          columns: str | None = None, *, use_curl: bool = False) -> pd.DataFrame:
     params = {"start": start, "end": end, "limit": 0,
               "filter": json.dumps({"PriceArea": list(areas)})}
     if columns:
         params["columns"] = columns
     url = API + dataset + "?" + urllib.parse.urlencode(params)
-    for attempt in range(8):
-        try:
-            with urllib.request.urlopen(url, timeout=300) as r:
-                recs = json.load(r)["records"]
-            return pd.DataFrame.from_records(recs)
-        except urllib.error.HTTPError as e:  # rate limit: back off
-            if e.code == 429:
-                time.sleep(10 * (attempt + 1))
-                continue
-            raise
-    raise RuntimeError(f"failed: {url}")
-
-
-def month_starts(start: str, end: str):
-    s = pd.Timestamp(start)
-    e = pd.Timestamp(end)
-    edges = list(pd.date_range(s, e, freq="MS"))
-    if not edges:
-        edges = [s, e]
+    if use_curl:
+        request = subprocess.run([
+            "curl", "--disable", "--silent", "--show-error", "--max-time", "300",
+            "--write-out", "\n%{http_code}", url,
+        ], check=True, stdout=subprocess.PIPE)
+        body, status = request.stdout.rsplit(b"\n", 1)
+        if status != b"200":
+            detail = body[:240].decode("utf-8", errors="replace")
+            raise RuntimeError(f"{dataset} HTTP {status.decode()}: {detail}")
+        payload = json.loads(body)
     else:
-        if edges[0] != s:
-            edges = [s] + edges
-        if edges[-1] != e:
-            edges.append(e)
-    return [(a.strftime("%Y-%m-%dT%H:%M"), b.strftime("%Y-%m-%dT%H:%M")) for a, b in zip(edges[:-1], edges[1:])]
+        try:
+            with urllib.request.urlopen(url, timeout=300) as response:
+                payload = json.load(response)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                after = exc.headers.get("Retry-After")
+                delay = f" in {after} seconds" if after and after.isdigit() else " later"
+                raise RuntimeError(f"Rate limit for {dataset}. Retry{delay}.") from exc
+            raise
+    records = payload["records"]
+    if not records or len(records) != payload.get("total", len(records)):
+        raise ValueError(f"Empty or partial response from {dataset} for {start} to {end}")
+    return pd.DataFrame.from_records(records)
 
 
-def year_windows(start: str, end: str):
-    s, e = pd.Timestamp(start), pd.Timestamp(end)
-    edges = sorted({s, e, *[t for t in pd.date_range(s, e, freq="YS") if s < t < e]})
-    return [(a.strftime("%Y-%m-%dT%H:%M"), b.strftime("%Y-%m-%dT%H:%M")) for a, b in zip(edges[:-1], edges[1:])]
+def raw_path(name: str, start: str, end: str) -> Path:
+    """Separate shorter data requests from the full study period."""
+    if (start, end) == (START, END):
+        return RAW / f"{name}.csv.gz"
+    period = "_".join(pd.Timestamp(d).strftime("%Y%m%dT%H%M") for d in (start, end))
+    return RAW / f"{name}_{period}.csv.gz"
 
 
-def download(start: str, end: str) -> None:
+def download(start: str, end: str, *, prices_only: bool = False,
+             use_curl: bool = False) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     specs = {
-        "CO2Emis": "Minutes5UTC,PriceArea,CO2Emission",
-        "CO2EmisProg": "Minutes5UTC,PriceArea,CO2Emission",
-        "Forecasts_Hour": "HourUTC,PriceArea,ForecastType,ForecastDayAhead",
-        "Elspotprices": "HourUTC,PriceArea,SpotPriceEUR",
         "DayAheadPrices": "TimeUTC,PriceArea,DayAheadPriceEUR",
-        "Elspotprices_nb": "HourUTC,PriceArea,SpotPriceEUR",
-        "DayAheadPrices_nb": "TimeUTC,PriceArea,DayAheadPriceEUR",
+        "Elspotprices": "HourUTC,PriceArea,SpotPriceEUR",
     }
-    for name, cols in specs.items():
-        ds, areas = (name[:-3], NEIGHBOURS) if name.endswith("_nb") else (name, AREAS)
-        out = RAW / f"{name}.csv.gz"
+    if not prices_only:
+        specs.update({
+            "CO2Emis": "Minutes5UTC,PriceArea,CO2Emission",
+            "CO2EmisProg": "Minutes5UTC,PriceArea,CO2Emission",
+            "Forecasts_Hour": "HourUTC,PriceArea,ForecastType,ForecastDayAhead",
+        })
+    for dataset, columns in specs.items():
+        is_price = dataset in ("Elspotprices", "DayAheadPrices")
+        a = max(start, SWITCH) if dataset == "DayAheadPrices" else start
+        b = min(end, SWITCH) if dataset == "Elspotprices" else end
+        if a >= b:
+            continue
+        areas = AREAS + NEIGHBOURS if is_price else AREAS
+        name = dataset + "_zones" if is_price else dataset
+        out = raw_path(name, start, end)
         if out.exists():
             print("exists", out.name)
             continue
-        parts = []
-        windows = month_starts(start, end)
-        if ds in ("Elspotprices", "DayAheadPrices"):  # small datasets: one call per year
-            windows = year_windows(start, end)
-        for a, b in windows:
-            if ds == "Elspotprices":
-                b = min(b, "2025-10-01T00:00")
-            if ds == "DayAheadPrices":
-                a = max(a, "2025-10-01T00:00")
-            if a >= b:
-                continue
-            df = fetch(ds, a, b, areas=areas, columns=cols)
-            print(ds, a, len(df), flush=True)
-            parts.append(df)
-            time.sleep(1.0)
-        pd.concat(parts, ignore_index=True).to_csv(out, index=False, compression="gzip")
+        frame = fetch(dataset, a, b, areas=areas, columns=columns, use_curl=use_curl)
+        print(dataset, a, b, len(frame), flush=True)
+        temporary = out.with_suffix(".part")
+        frame.to_csv(temporary, index=False, compression="gzip")
+        temporary.replace(out)
 
 
 def _hourly_mean(df: pd.DataFrame, tcol: str, vcol: str) -> pd.DataFrame:
@@ -113,14 +116,11 @@ def _hourly_mean(df: pd.DataFrame, tcol: str, vcol: str) -> pd.DataFrame:
     return out
 
 
-def build(area: str, start: str, end: str) -> pd.DataFrame:
+def signals(area: str, start: str, end: str) -> pd.DataFrame:
     idx = pd.date_range(start, end, freq="h", inclusive="left", name="hour")
-    co2 = pd.read_csv(RAW / "CO2Emis.csv.gz")
-    prog = pd.read_csv(RAW / "CO2EmisProg.csv.gz")
-    fh = pd.read_csv(RAW / "Forecasts_Hour.csv.gz")
-    sp1 = pd.read_csv(RAW / "Elspotprices.csv.gz")
-    sp2 = pd.read_csv(RAW / "DayAheadPrices.csv.gz")
-
+    co2 = pd.read_csv(raw_path("CO2Emis", start, end))
+    prog = pd.read_csv(raw_path("CO2EmisProg", start, end))
+    fh = pd.read_csv(raw_path("Forecasts_Hour", start, end))
     c = _hourly_mean(co2, "Minutes5UTC", "CO2Emission").loc[area]
     # an hour needs at least 9 of its 12 five-minute values
     y = c["CO2Emission"].where(c["n"] >= 9).reindex(idx)
@@ -133,34 +133,69 @@ def build(area: str, start: str, end: str) -> pd.DataFrame:
     wind = w[["Offshore Wind", "Onshore Wind"]].sum(axis=1, min_count=2)
     solar = w["Solar"]
 
-    s1 = sp1[sp1.PriceArea == area].assign(hour=lambda d: pd.to_datetime(d["HourUTC"])).set_index("hour")["SpotPriceEUR"]
-    s2 = _hourly_mean(sp2, "TimeUTC", "DayAheadPriceEUR").loc[area]["DayAheadPriceEUR"]
-    price = pd.concat([s1, s2]).groupby(level=0).mean().reindex(idx)
+    return pd.DataFrame({"co2": y, "co2_prog": p, "wind_da": wind,
+                         "solar_da": solar}).rename_axis("hour_utc")
 
-    n1 = pd.read_csv(RAW / "Elspotprices_nb.csv.gz")
-    n2 = pd.read_csv(RAW / "DayAheadPrices_nb.csv.gz")
-    nb = {}
-    for z in NEIGHBOURS:
-        a1 = n1[n1.PriceArea == z].assign(hour=lambda d: pd.to_datetime(d["HourUTC"])).set_index("hour")["SpotPriceEUR"]
-        a2 = _hourly_mean(n2, "TimeUTC", "DayAheadPriceEUR").loc[z]["DayAheadPriceEUR"]
-        nb[f"price_{z}"] = pd.concat([a1, a2]).groupby(level=0).mean().reindex(idx)
 
-    out = pd.DataFrame({"co2": y, "co2_prog": p, "wind_da": wind, "solar_da": solar, "price_da": price, **nb})
-    out.index.name = "hour_utc"
-    return out
+def price_table(start: str, end: str) -> pd.DataFrame:
+    """Combine hourly delivery prices with hourly means of quarter-hour prices."""
+    frames = []
+    for dataset, time_col, value_col in (
+        ("Elspotprices", "HourUTC", "SpotPriceEUR"),
+        ("DayAheadPrices", "TimeUTC", "DayAheadPriceEUR"),
+    ):
+        if dataset == "Elspotprices" and start >= SWITCH:
+            continue
+        if dataset == "DayAheadPrices" and end <= SWITCH:
+            continue
+        frame = pd.read_csv(raw_path(dataset + "_zones", start, end))
+        prices = _hourly_mean(frame, time_col, value_col)
+        frames.append(prices[value_col].unstack("PriceArea"))
+    hourly = pd.concat(frames).groupby(level=0).mean()
+    return hourly[list(AREAS + NEIGHBOURS)].rename_axis("hour_utc")
+
+
+def attach_prices(area: str, data: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
+    """Retain the signal grid, including hours with missing observations."""
+    columns = {area: "price_da", **{z: f"price_{z}" for z in NEIGHBOURS}}
+    return data.join(prices[list(columns)].rename(columns=columns), validate="one_to_one")
+
+
+def read_hourly(area: str) -> pd.DataFrame:
+    path = PROC / f"hourly_{area}.csv.gz"
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"No local hourly table for {area}. Run python src/data.py --prices-only "
+            "from the repository root to join market data to the archived signals."
+        )
+    return pd.read_csv(path, index_col=0, parse_dates=True)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--start", default="2023-01-01T00:00")
-    ap.add_argument("--end", default="2026-10-01T00:00")
+    ap.add_argument("--start", default=START)
+    ap.add_argument("--end", default=END)
+    ap.add_argument("--curl", action="store_true",
+                    help="use the system curl client for HTTPS requests")
     ap.add_argument("--skip-download", action="store_true")
+    ap.add_argument("--prices-only", action="store_true",
+                    help="use the archived hourly carbon and renewable series")
     a = ap.parse_args()
+    if a.prices_only and (a.start, a.end) != (START, END):
+        ap.error("--prices-only uses the archived study dates")
+    a.start, a.end = (pd.Timestamp(d).strftime("%Y-%m-%dT%H:%M") for d in (a.start, a.end))
+    if a.start >= a.end:
+        ap.error("the end must follow the start")
     if not a.skip_download:
-        download(a.start, a.end)
+        download(a.start, a.end, prices_only=a.prices_only, use_curl=a.curl)
     PROC.mkdir(parents=True, exist_ok=True)
+    prices = price_table(a.start, a.end)
     for area in AREAS:
-        df = build(area, a.start, a.end)
+        if a.prices_only:
+            data = pd.read_csv(SIGNALS / f"{area}.csv.gz", index_col=0, parse_dates=True)
+        else:
+            data = signals(area, a.start, a.end)
+        df = attach_prices(area, data, prices)
         df.round(3).to_csv(PROC / f"hourly_{area}.csv.gz", compression="gzip")
         print(area, df.shape, df.isna().sum().to_dict())
 

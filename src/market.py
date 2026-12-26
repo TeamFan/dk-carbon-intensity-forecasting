@@ -4,6 +4,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from data import read_hourly
+
 ROOT = Path(__file__).resolve().parents[1]
 TEST = pd.Timestamp("2024-01-01")
 VALID = pd.Timestamp("2023-07-01")
@@ -11,9 +13,7 @@ GRID = (0.001, 0.01, 0.1, 1.0)
 
 
 def load_prices():
-    data = ROOT / "data" / "processed"
-    zones = {z: pd.read_csv(data / f"hourly_{z}.csv.gz", index_col=0,
-                             parse_dates=True).price_da for z in ("DK1", "DK2")}
+    zones = {z: read_hourly(z).price_da for z in ("DK1", "DK2")}
     return pd.DataFrame(zones).dropna().tz_localize("UTC")
 
 

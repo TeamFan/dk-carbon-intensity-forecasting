@@ -6,12 +6,22 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from market import backtest, features, load_prices, ridge
+from market import backtest, features, ridge
+
+
+def sample_prices():
+    """Two synthetic zones spanning both Copenhagen clock changes."""
+    times = pd.date_range("2023-01-01", "2024-11-01", freq="h", tz="UTC")
+    rng = np.random.default_rng(71)
+    common = 40.0 + 15.0 * np.cos(2.0 * np.pi * times.hour / 24)
+    price = common + rng.normal(size=len(times))
+    return pd.DataFrame({"DK1": price, "DK2": price + rng.normal(size=len(times))},
+                        index=times)
 
 
 class MarketTest(unittest.TestCase):
     def test_no_delivery_day_inputs(self):
-        prices = load_prices().loc[:"2024-04-03"]
+        prices = sample_prices().loc[:"2024-04-03"]
         before = backtest(prices)
         delivery = pd.Timestamp("2024-03-31")
         local = prices.index.tz_convert("Europe/Copenhagen").tz_localize(None)
@@ -24,7 +34,7 @@ class MarketTest(unittest.TestCase):
                 pd.testing.assert_series_equal(before.loc[use, k], after.loc[use, k])
 
     def test_local_hours(self):
-        dates, x, y, prior, _, _ = features(load_prices())
+        dates, x, y, prior, _, _ = features(sample_prices())
         for d, h in [("2024-03-31", 23), ("2024-10-27", 25)]:
             self.assertEqual((dates == d).sum(), h)
             self.assertTrue(np.isfinite(x[dates == d]).all())
