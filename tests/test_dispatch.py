@@ -9,7 +9,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from dispatch import blend, dispatch, fleet, replay
-from policy import choose, compare, exp3, intervals
+from policy import choose, compare, exp3, intervals, threshold_mixture
 
 
 class DispatchTests(unittest.TestCase):
@@ -68,6 +68,18 @@ class DispatchTests(unittest.TestCase):
         cost[::2] = 300
         after = exp3(cost, high, days)
         np.testing.assert_array_equal(before[1::2], after[1::2])
+
+    def test_delayed_thresholds(self):
+        days = pd.date_range("2024-01-01", periods=20)
+        x = np.ones(20)
+        gain = -np.ones(20)
+        p = threshold_mixture(x, gain, days)
+        self.assertEqual(p[0], p[1])
+        self.assertLess(p[2], p[0])
+        gain[12:] *= -3
+        q = threshold_mixture(x, gain, days)
+        np.testing.assert_equal(p[:14], q[:14])
+        self.assertGreater(q[14], p[14])
 
     def test_replay(self):
         result = compare(replay())

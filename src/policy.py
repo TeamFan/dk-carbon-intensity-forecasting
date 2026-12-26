@@ -87,6 +87,7 @@ def compare(df):
     x = np.column_stack([np.ones(len(df)), (predicted[:, 0]-predicted[:, 1])/10,
                          np.abs(arx[idx]-trees[idx]).mean((1, 2))/20,
                          radius[:, 0].mean(1)/50])
+    df["forecast_gain"] = predicted[:, 0]-predicted[:, 1]
     cost = df[["local", "blend"]].values
     reward = (predicted[:, :1]-cost)/50
     for label, full in [("bandit", False), ("full", True)]:
@@ -98,6 +99,45 @@ def compare(df):
     df["exp3_mean"] = samples.mean(1)
     df.attrs["run_sd"] = samples.mean(0).std(ddof=1)
     return df
+
+
+def threshold_mixture(predicted, gain, days, bound=20.):
+    """Delayed full-information weights over transfer thresholds.
+
+    Forecasts and gains are before and after delivery, respectively.
+    Return probabilities, so expected policy costs need no sampling.
+    """
+    thresholds = np.r_[-np.inf, np.arange(0., 11.), np.inf]
+    horizon = (days[-1]-days[0]).days + 1
+    eta = np.sqrt(16*np.log(len(thresholds))/horizon)/bound
+    scores = np.zeros((2, len(thresholds)))
+    prob = np.zeros(len(days))
+    for i, day in enumerate(days):
+        state = scores[day.toordinal() % 2]
+        act = predicted[i] > thresholds
+        prob[i] = np.average(act, weights=np.exp(state-state.max()))
+        # Same parity is not consulted until both outcomes are observable.
+        state += eta*act*np.clip(gain[i], -bound, bound)
+    return prob
+
+
+def activation(frame):
+    """Fixed overhead per enabled day, in kg per MWh of total fleet energy."""
+    x = frame.forecast_gain.to_numpy()
+    rows = []
+    for fee in np.arange(0., 7.):
+        gain = (frame.local-frame.blend-fee).to_numpy()
+        if np.max(np.abs(gain)) > 20.:
+            raise ValueError("a comparator loss is clipped")
+        p = threshold_mixture(x, gain, frame.index)
+        net = p*gain
+        naive = (x > fee)*gain
+        improvement = pd.Series(net-naive, index=frame.index).asfreq("D")
+        lo, hi = block_interval(improvement)
+        rows.append(dict(overhead=fee, always=gain.mean(), forecast=naive.mean(),
+                         mixture=net.mean(), enabled=p.mean(), hindsight=np.maximum(0, gain).mean(),
+                         lower=lo, upper=hi))
+    return pd.DataFrame(rows)
 
 
 def timing():
@@ -117,6 +157,9 @@ def timing():
 if __name__ == "__main__":
     result = compare(replay())
     result.to_csv(RESULTS / "dispatch.csv", float_format="%.8f")
+    sensitivity = activation(result)
+    sensitivity.to_csv(RESULTS / "activation.csv", index=False, float_format="%.8f")
+    print(sensitivity)
     print(result.mean().round(4))
     print("EXP3 standard deviation across runs", result.attrs["run_sd"])
     print(result.groupby("high")[["local", "blend", "exp3_mean"]].mean())
