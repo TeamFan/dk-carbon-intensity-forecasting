@@ -1,0 +1,61 @@
+\section{Price forecasts before the auction}
+\label{sec:market}
+
+The carbon forecasts use cleared prices. A site planning bids faces
+an earlier decision. At 09:00 UTC on the day before delivery, the next
+auction is still open \cite{nordpool}. How well can yesterday's market
+outcomes anticipate prices and separation between the two Danish zones?
+
+Let $D$ now denote a Copenhagen delivery date. All prices for $D-1$ are
+known by the issue time, including later hours of that day. The targets
+are the two hourly prices and the indicator that their absolute difference
+reaches 0.50 EUR/MWh. Price separation reflects market coupling and
+transmission constraints \cite{nordpool}. The indicator describes an
+auction outcome. Identifying the binding line would require network data.
+After the change to quarter-hourly prices, averaging over an hour can mask
+short episodes of separation.
+
+Each forecast uses the local hour, weekday, weekend interactions, an
+annual sine and cosine, and prices and separation at the same hour one,
+two, seven and fourteen days earlier. The predictors also include
+inverse-hyperbolic-sine transforms of prices divided by 50, absolute spreads,
+summaries of the previous day and trailing seven- and 28-day means.
+For lag lookup, a repeated autumn hour contributes the mean of its two
+observations and a missing spring hour is interpolated between its neighbours.
+Scoring retains each physical hour.
+
+Daily fits use up to 365 prior delivery dates. With predictors standardized
+within each fit, ridge regression minimizes mean squared error plus
+$\lambda\lVert\beta\rVert_2^2$, leaving the intercept free. The split score
+is clipped to $[0,1]$. The second half of 2023 selects among
+$\lambda\in\{0.001,0.01,0.1,1\}$ separately for each target and compares
+raw and inverse-hyperbolic-sine price responses after inversion.
+Validation favours raw prices, with penalties 0.1 and 1 for DK1 and DK2,
+and 1 for the split indicator.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Forecasts at 09:00 UTC before the auction. The sample covers
+24,095 hours on 1,004 local dates from January 2024 through September
+2026. A split occurs in 41.85\% of the hours. Lower scores are better.}
+\label{tab:market}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Forecast & DK1 MAE (EUR/MWh) & DK2 MAE (EUR/MWh) & Split Brier score \\
+\midrule
+Previous day & 29.64 & 31.53 & .3805 \\
+Previous week & 38.43 & 39.99 & .4192 \\
+28-day hourly mean & 30.94 & 32.59 & .2243 \\
+Rolling ridge & 25.78 & 27.10 & .2145 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The strongest simple benchmark depends on the target
+(Table~\ref{tab:market}). Relative to the previous day, ridge reduces MAE
+by 3.86 EUR/MWh in DK1 and 4.42 in DK2. Paired 95\% intervals are
+$[2.97,4.73]$ and $[3.54,5.27]$. For the split event, the 28-day
+frequency is a stronger benchmark than either lagged outcome. The Brier
+score falls by 0.0098 $[0.0058,0.0142]$. The intervals use 2,000 circular
+resamples of seven-day blocks, dividing total loss differences by the
+number of physical hours in each resample.

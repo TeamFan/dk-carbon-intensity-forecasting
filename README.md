@@ -5,14 +5,16 @@ Report: [`report/main.pdf`](report/main.pdf).
 
 The hourly CO₂ intensity of consumed electricity in both Danish bidding zones
 (DK1, DK2) is forecast from Energinet open data, and the forecasts are used to
-schedule deferrable data-centre load. Three questions are studied:
+schedule deferrable data-centre load. The study follows the sequence of decisions from auction to dispatch.
 
-1. **Forecasting.** How accurate are adaptive linear models, issued every hour
+1. **Before the auction.** How predictable are next-day prices and the
+   probability that Danish zonal prices differ by at least €0.50/MWh?
+2. **Carbon forecasting.** How accurate are adaptive linear models, issued every hour
    for 1–12 h and once a day for the next day (9–32 h), in a chronological
    backtest that uses each input only after its assumed publication time?
-2. **Uncertainty.** Are Gaussian, quantile-regression and conformal predictive
+3. **Uncertainty.** Are Gaussian, quantile-regression and conformal predictive
    intervals calibrated, also in the high-intensity hours a scheduler cares about?
-3. **Decisions.** How much of the attainable emission reduction does a flexible
+4. **Decisions.** How much of the attainable emission reduction does a flexible
    load realise on these forecasts, and can a compact aggregate model of a
    heterogeneous fleet be split back into feasible site schedules?
 
@@ -20,6 +22,7 @@ schedule deferrable data-centre load. Three questions are studied:
 
 | | DK1 | DK2 |
 |---|---|---|
+| Pre-auction price MAE, previous day → rolling ridge (EUR/MWh) | 29.64 → 25.78 | 31.53 → 27.10 |
 | Day-ahead MAE, diurnal persistence (g CO₂/kWh) | 47.9 | 27.3 |
 | Day-ahead MAE, adaptive ARX by recursive least squares | **27.9** (−42%) | **18.4** (−33%) |
 | Day-ahead MAE, gradient-boosted trees (monthly refit) | 29.7 | 17.9 |
@@ -45,10 +48,16 @@ schedule deferrable data-centre load. Three questions are studied:
   over-states the fleet's flexibility: on every test day part of the aggregate
   plan cannot be executed by the sites; grouping sites with similar windows
   helps only gradually (6.7% undeliverable with 10 groups in DK1).
+* At 09:00 UTC before the auction, forecasts of price separation reduce
+  the Brier score from 0.2243 for the trailing 28-day frequency to 0.2145.
+  The sample includes all 24,095 delivery hours on 1,004 local dates.
+* A network flow assigns all 95.647 MWh to eligible slots and certifies
+  a minimum shared peak of 4.359 MW. A limit of 5.230 MW more than halves
+  the mean peak, at an increase in accounted emissions of 5.21% in DK1
+  and 3.94% in DK2.
 
 Emission figures use Energinet's average intensity of consumed electricity
-(location-based accounting); they are not marginal emission reductions of the
-power system.
+and hold the observed grid conditions fixed.
 
 ![Day-ahead skill, DK1](results/figures/forecast_skill_DK1.png)
 ![Scheduling value](results/figures/scheduling_value.png)
@@ -81,7 +90,10 @@ target has been observed (unit-tested).
 | `src/run_forecast.py` | rolling-origin experiment (short-term and day-ahead products) |
 | `src/evaluate.py` | scores, Diebold–Mariano tests, figures |
 | `src/scheduling.py`, `src/run_schedule.py` | flexible-load LPs, mean–CVaR LP, fleet envelope, disaggregation LP |
-| `src/make_numbers.py` | writes every number quoted in the report (`report/numbers.tex`) |
+| `src/market.py` | pre-auction ridge forecasts and daily loss totals |
+| `src/flexibility.py` | minimum peak certificate and least-cost schedules with shared limits |
+| `src/dispatch.py`, `src/policy.py` | paired workloads, delayed feedback, policy costs and reservation sensitivity |
+| `src/make_numbers.py` | writes carbon forecast and scheduling statistics (`report/numbers.tex`) |
 | `results/` | summaries (JSON/CSV), day-ahead forecasts, figures |
 | `report/` | LaTeX source and PDF |
 | `tests/` | unit tests |
@@ -97,9 +109,15 @@ In a 100-site simulation each pair can transfer up to two jobs, subject to
 a fleet cap of 30 and a 5 kg charge per transfer. Placement reduces mean
 accounted emissions from 70.77 to 67.43 kg/MWh relative to local execution
 with identical forecasts. On 167 days it increases cost. A contextual
-selector costs 67.48 kg/MWh. Section 5 gives the exact allocation argument,
+selector costs 67.48 kg/MWh. Section 6 gives the exact allocation argument,
 the delayed-feedback comparison and a regret bound for the exponential
 weights benchmark.
+
+With an illustrative daily reservation charge equivalent to 4 kg/MWh,
+always enabling transfers increases cost by 0.67 kg/MWh. Enabling only
+when forecast savings exceed the charge saves 0.82 kg/MWh. The delayed
+mixture of threshold rules saves 0.55 kg/MWh. The sensitivity grid is in
+[`results/activation.csv`](results/activation.csv).
 
 Run `python src/policy.py` with NumPy and pandas to reproduce the replay
 from the two archived forecast matrices. `results/dispatch.csv` records
@@ -115,6 +133,8 @@ python src/data.py                       # downloads about 8 MB of raw data (or 
 python src/run_forecast.py               # ~1.5 h on 2 cores (quantile regressions); --quick skips the trees
 python src/evaluate.py
 python src/run_schedule.py               # ~3 min
+python src/market.py
+python src/flexibility.py
 python src/make_numbers.py
 python src/policy.py
 python -m unittest discover -s tests
@@ -123,15 +143,16 @@ python -m unittest discover -s tests
 
 The processed hourly tables are included, so everything after `data.py` runs
 offline. The hourly-issued forecast tables (`results/forecasts/st_*.csv.gz`,
-about 20 MB each) are not committed; they are regenerated by `run_forecast.py`.
+about 20 MB each) are available after running `run_forecast.py`.
 
 ## Limitations
 
 * The accounting uses average emission intensity. Release times of the day-ahead
   inputs are assumed from market practice, and archived values may include later
   revisions of the same forecast.
-* Hourly resolution only; five-minute horizons, weather inputs and hierarchical
-  reconciliation are not included.
+* Forecasts use hourly resolution and archived wind and solar forecasts.
+  The price split describes a market outcome. Physical congestion would
+  require line flows and limits.
 * The flexible load is a deferrable energy block without thermal (cooling)
   dynamics; the fleets are synthetic (30 sites, seed 7 and 100 paired sites, seed 42).
 

@@ -1,0 +1,76 @@
+\section{An executable fleet profile with a shared power limit}
+\label{sec:peak}
+The shortfall in Figure~\ref{fig:agg} appears because a site can use
+only the hours in its own window. A useful aggregate must preserve
+this restriction even when the grid operator caps total power. Fixed
+energy requirements make an exact description possible, as in flexible
+vehicle charging \cite{mukhi}. Let $U_{ih}$ be site $i$'s maximum energy
+in hour $h$, zero outside its window. For a set of hours $S$ define
+\[
+ R(S)=\sum_i\min\left(E_i,\sum_{h\in S}U_{ih}\right).
+\]
+A nonnegative hourly commitment $p$ with $\sum_h p_h=E_\Sigma=\sum_i E_i$
+can be allocated exactly if and only if $p(S)\le R(S)$ for every $S$,
+where $p(S)=\sum_{h\in S}p_h$. Each group can compute its own sum and
+pass a single number per query to the next level. This additive
+representation supports arbitrary groups of sites.
+
+\paragraph{Feasibility.}
+Join a source to each site with capacity $E_i$, each site to each hour
+with capacity $U_{ih}$ and each hour to the sink with capacity $p_h$.
+For a cut with the hours in $S$ on the sink side, placing each site on
+its cheaper side gives cut capacity $R(S)+p(S^c)$. The minimum cut
+therefore admits the full energy exactly when all the stated inequalities
+hold. A flow then gives site instructions, and a deficient cut identifies
+which hours were overcommitted. The largest violation equals the minimum
+energy shortfall. Prefixes and suffixes alone can miss this cut.
+
+Replacing $p_h$ with a common power cap $B$ (one-hour slots) gives the
+smallest feasible peak
+\[
+ B_* = \max_{\varnothing\ne K\subseteq\{0,\ldots,23\}}
+             \frac{E_\Sigma-R(K^c)}{|K|}.
+\]
+Start with the daily mean. Each deficient cut raises the trial limit to
+the ratio for its own $K$. The ratios form a finite set, and a feasible
+flow at one of these lower bounds certifies optimality. For this fleet
+$E_\Sigma=95.647$\,MWh. The binding set consists of hours 04:00 through
+21:00 UTC inclusive, yielding $B_*=4.3586$\,MW.
+
+\paragraph{Optimality at a given cap.}
+Open the hour-to-sink arcs in order of increasing forecast intensity,
+earliest first on ties. After each opening, augment the residual flow to
+its maximum. Reassignment between sites is allowed. A path ends upon
+reaching the sink, so earlier hourly totals never decrease. Every prefix
+of the ordered hours attains its maximum possible energy. If $c_1\le
+\cdots\le c_{24}$ are the sorted intensities and $P_j$ the corresponding
+prefix sums of energy, the cost is
+$c_{24}E_\Sigma-\sum_{j=1}^{23}(c_{j+1}-c_j)P_j$.
+Maximizing all $P_j$ simultaneously minimizes this expression. The same
+argument allows time-varying limits.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Feasible dispatch of the same 30 sites on 967 DK1 and 963 DK2
+days. Columns show mean daily peak (MW) and realised accounted emissions
+(kg CO$_2$ per day) on the adaptive ARX forecast.}
+\label{tab:cap}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Shared limit & DK1 peak & DK1 emissions & DK2 peak & DK2 emissions \\
+\midrule
+Site limits alone & 10.767 & 8,548 & 10.883 & 5,518 \\
+$1.2 B_*$ & 5.230 & 8,994 & 5.230 & 5,736 \\
+$B_*$ & 4.359 & 9,393 & 4.359 & 5,988 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The unconstrained fleet totals match the planned linear-programme costs
+on all 1,930 zone-days. On four days per zone, tied forecasts allow
+different allocations and hence different realised costs. Table~\ref{tab:cap}
+uses the same chronological tie rule throughout. At $1.2 B_*$ the shared
+limit more than halves the mean peak while increasing accounted emissions
+by 5.21\% in DK1 and 3.94\% in DK2. Removing that final 20\% of headroom
+raises the increases to 9.88\% and 8.50\%. A small amount of extra power
+near the minimum peak gives the dispatcher access to cleaner hours.

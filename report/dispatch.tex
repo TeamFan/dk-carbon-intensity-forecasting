@@ -1,14 +1,13 @@
 \section{When should work move between zones?}
-A dispatcher can exploit an error common to both zones if their relative
-ordering remains predictable. Conversely, small errors of opposite signs may
-reverse the preferred destination. I therefore evaluate the DK1 minus DK2
+An error common to both zones cancels out of their hourly difference.
+Small errors of opposite signs can reverse the preferred destination. I therefore evaluate the DK1 minus DK2
 spread and compare identical workloads with and without placement freedom.
 There are 963 common complete delivery days from 2 January 2024 through
 29 September 2026. A day enters the comparison if both zones have all 24
 observations and all three base predictions. The sample includes 356, 345
 and 262 days in successive years. Outages can change this composition.
 
-\subsection{Learning the relative signal}
+\subsection{Forecasting and allocating across zones}
 For each zone, write $a$ for ARX and $b$ for the trees. The forecast
 $b+w(a-b)$ uses one weight across delivery hours. Least squares on complete
 paired days from $D-91$ through $D-2$ gives
@@ -29,7 +28,7 @@ on only 38.94\% of days. Calibrating instead on $\max_h|e_{dh}|$ yields
 222.6\,\gk. These are rolling empirical frequencies. Serial dependence and
 drift preclude a direct exchangeability argument for future coverage.
 
-\subsection{A fleet with a shared transfer limit}
+\paragraph{A shared transfer limit.}
 Each of 50 pairs contains one site in each zone. A pair draws a common
 window length uniformly from 6 to 12 hours and a uniform start among feasible
 integer hours (seed 42). Windows stay fixed throughout the replay. Each site
@@ -99,7 +98,7 @@ intensity curves costs 67.44. The former's paired excess over always allowing
 transfers is 0.042\,kg/MWh (seven-day interval $[-0.003,0.114]$).
 The extra selection step offers little here.
 
-\subsection{A regret benchmark}
+\paragraph{A regret benchmark.}
 A second selector uses exponential weights \cite{auer2002} in four separate
 streams indexed by calendar parity and whether predicted gain reaches
 5\,kg/MWh. Parity ensures feedback arrives before the stream is used again.
@@ -121,8 +120,7 @@ for $v\ge0$ and below by the comparator's log weight gives
 $\log(2)/\eta$ per stream plus half the learning rate times the sum of
 $q$-weighted second moments. Conditional unbiasedness and
 $\sum_a q_a\ell_a^2/p_a\le2/(1-\gamma)$ give the first two terms.
-Mixing costs at most $\gamma$ per round. This $O(\sqrt H)$ bound concerns a
-fixed context partition. It gives no comparison with a clairvoyant scheduler.
+Mixing costs at most $\gamma$ per round. The $O(\sqrt H)$ bound compares policies within a fixed partition of contexts.
 Across 500 runs the selector costs 69.05\,kg/MWh (between-run standard
 deviation 0.08). Transfers help on average in both contexts, so exploration
 carries a measurable cost.
@@ -132,3 +130,60 @@ For 100, 500 and 1,000 sites, median dispatch times were 0.040, 0.138 and
 (Python 3.12, NumPy 2.3.5, 20 warm-ups and 500 calls per size). This measures
 in-memory slot assignment and sorting. Deployment latency would also include
 telemetry, communication and job transfer.
+
+\subsection{A fixed cost for enabling transfers}
+An operator may have to reserve capacity before it knows how many jobs
+will move. Let $f$ be an illustrative daily reservation cost divided by
+the fleet's 300\,MWh, in addition to the 5\,kg per transfer. It applies
+whenever the option is enabled. Write $g_t$ for the realised saving
+relative to local execution, net of $f$, and $v_t$ for the forecast
+saving before reservation. The direct rule enables placement if $v_t>f$.
+
+Public intensity observations also allow a comparison with an online
+mixture of threshold rules. For each $a\in\{-\infty,0,1,\ldots,10,\infty\}$
+write $I_{ta}=\mathbf1\{v_t>a\}$. Use separate uniform initial weights for
+even and odd dates. Within the active stream enable with probability
+$\sum_a q_{ta} I_{ta}$, where $q$ denotes normalized weights. Once both
+costs are observable multiply weight $a$ by
+$\exp(\eta I_{ta}[g_t]_{[-B,B]})$, with $B=20$ and
+$\eta=\sqrt{16\log(13)/H}/B$. The clip is inactive across the seven
+scenarios. Conditional on the replay, expected savings can be computed
+directly by multiplying the enabling probability by the realised gain.
+
+The range of the 13 clipped rewards on any one day has length at most
+$B$, since each reward is zero or the same clipped gain. Hoeffding's
+lemma bounds the log weight growth above by the weighted mean reward
+times $\eta$ plus $\eta^2 B^2/8$ per observation. Retaining the largest
+final weight gives the lower bound in each stream. Relative to the best
+threshold per parity the cumulative expected shortfall is at most
+$2\log(13)/\eta+\eta B^2 T/8$. The guarantee measures learning within
+this class. Realised operating costs determine which rule is useful.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Mean savings over local execution (kg CO$_2$/MWh) as the fixed
+cost $f$ rises. Hindsight chooses between the same two forecast schedules
+after delivery. The last column is the mixture's enabling probability.}
+\label{tab:fee}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$f$ & Always & Direct rule & Mixture & Hindsight & Enabled (\%) \\
+\midrule
+0 & 3.33 & 3.33 & 3.04 & 3.55 & 79.2 \\
+1 & 2.33 & 2.43 & 2.18 & 2.80 & 68.7 \\
+2 & 1.33 & 1.74 & 1.47 & 2.17 & 54.8 \\
+3 & 0.33 & 1.25 & 0.94 & 1.65 & 42.1 \\
+4 & $-0.67$ & 0.82 & 0.55 & 1.23 & 31.9 \\
+5 & $-1.67$ & 0.53 & 0.27 & 0.89 & 23.9 \\
+6 & $-2.67$ & 0.32 & 0.09 & 0.62 & 18.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Always enabling breaks even at $f=3.33$. The direct rule yields positive
+average savings throughout the grid and uses the announced cost immediately.
+The mixture has to infer which threshold pays off from realised differences.
+At $f=4$ the direct rule gains 0.27\,kg/MWh over the mixture, with a paired
+seven-day block interval of $[0.21,0.34]$ for the two realised policy paths.
+Table~\ref{tab:fee} treats the costs as scenarios. The price of an actual
+reservation would depend on the infrastructure and service contract.
