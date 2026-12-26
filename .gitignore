@@ -10,3 +10,16 @@ report/*.log
 report/*.out
 report/*.toc
 results/run_schedule.log
+
+# Local environment and LaTeX intermediates
+.venv/
+.DS_Store
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+
+# Local raster copies of report figures
+/results/figures/*.png
+!/results/figures/scheduling_value.png
