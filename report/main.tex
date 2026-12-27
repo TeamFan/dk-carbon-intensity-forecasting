@@ -10,6 +10,12 @@
 \usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!50!black]{hyperref}
 \usepackage{caption}
 \usepackage{placeins}
+\usepackage{float}
+\usepackage{array}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\AddToHook{cmd/bibitem/before}{\interlinepenalty=10000}
 \renewcommand{\topfraction}{.93}
 \renewcommand{\textfraction}{.05}
 \captionsetup{font=small,labelfont=bf}
@@ -45,10 +51,10 @@ accounted emissions by 4.71\% relative to local scheduling with the same
 forecast. These calculations hold the observed grid intensity fixed.
 \end{abstract}
 
-\section{Forecasts and delivery times}
+\section{Information available before delivery}
 A day-ahead forecast determines when a flexible job runs. In a fleet it can also determine where it runs. The first decision depends on the order of hourly intensities within a zone, the second on differences across zones. I first forecast prices before the auction, then use cleared prices to predict hourly carbon intensity. The dispatch experiments compare local scheduling with cross-zone placement. All schedules use the same realised grid intensities for comparison, so the accounting holds grid conditions fixed.
 
-
+\subsection{Timing of the Danish grid observations}
 \label{sec:data}
 I use \href{https://www.energidataservice.dk/}{Energinet's Energi Data Service}
 from 1 January 2023 to 30 September 2026 (Table~\ref{tab:data}).
@@ -62,7 +68,7 @@ Energinet states that these values come from upscaled real-time measurements and
 \centering\small
 \caption{Inputs and the time at which they are assumed known.}
 \label{tab:data}
-\begin{tabular}{@{}p{3.3cm}p{5.4cm}p{6.3cm}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.3cm}p{5.4cm}p{6.3cm}@{}}
 \toprule
 Dataset & Use & Availability assumed\\
 \midrule
@@ -87,8 +93,8 @@ The adaptive models start on 1 January 2023; the first half of 2023 is a burn-in
 \FloatBarrier
 \input{market}
 \FloatBarrier
-\section{Carbon forecasts and flexible loads}
-\subsection{Point forecasts and uncertainty}
+\section{Carbon forecasts for flexible loads}
+\subsection{Predicting hourly carbon intensity}
 Short-term persistence uses $y_t$. Diurnal persistence uses $y_{t+h-24k}$ with $k=\lceil h/24\rceil$, the latest observed value at the target hour of day.
 
 A separate adaptive linear regression predicts each horizon or delivery hour. Both products use recent intensity, a same-hour lag, wind, solar power, zone price, transformed neighbouring price spreads and indicators for absolute spreads below 0.5 EUR/MWh. The short-term design adds wind and price changes and two daily harmonics. The daily design uses trailing mean intensity, local delivery-day means for price and wind, and the hourly price deviation. Market features follow Copenhagen civil dates. For delivery days beyond the noon local cutoff the design substitutes the corresponding values 24 hours earlier. This matters for the last one or two hours of a UTC delivery day.
@@ -103,7 +109,7 @@ The forgetting factor is chosen on 2023H2 from a small grid: $\lambda=\DKalamST$
 
 Histogram gradient-boosted trees use absolute-error loss on the same inputs and are refitted at the start of every month on the preceding year of resolved pairs.
 
-\paragraph{Predictive distributions.}
+\paragraph{Estimation of predictive distributions.}
 
 The Gaussian forecast uses $\mathcal N(\hat y_{t+h|t},\hat\sigma^2_{h,t})$ with $\hat\sigma^2_{h,t}$ an exponentially weighted mean of past squared errors of the same model.
 
@@ -113,7 +119,7 @@ Adaptive conformal inference (ACI) \cite{gibbs2021} adjusts both ends of the cen
 
 I report mean absolute error (MAE), root mean squared error, the average quantile (pinball) score QS over the eleven levels, interval coverage and width, and Diebold--Mariano tests with Newey--West variance (lag 7 for daily means and lag $h$ for hourly errors).
 
-\subsection{Scheduling and aggregation}
+\subsection{Scheduling under energy requirements}
 \label{sec:sched}
 A site must run $E=6$\,MWh of deferrable computing during day $D$ with at most $P=1$\,MW in any hour; the reference spreads it uniformly.
 Given a forecast $c\in\mathbb R^{24}$, the optimal schedule of $\min\{c^\top p:\ \mathbf 1^\top p=E,\ 0\le p\le P\}$ fills the hours with the lowest forecast.
@@ -129,7 +135,7 @@ different hours move together. The risk-averse schedule solves
 the Rockafellar--Uryasev form of the mean--CVaR$_\alpha$ objective \cite{rockafellar2000}, with $\alpha=0.9$ and $S=500$ scenarios drawn from the QR quantiles through a Gaussian copula \cite{pinson2009}; its correlation matrix is estimated from the normal scores of past probability-integral transforms (complete test days from $D-91$ to $D-2$, with at least 30 required) and shrunk by 10\% towards the identity.
 For each schedule I compute location-based emissions by weighting realised average intensity by hourly consumption.
 
-\paragraph{Fleet envelope.}
+\paragraph{Aggregate bounds for a fleet.}
 \label{sec:fleet}
 Thirty sites have time windows $[a_i,b_i)$, power caps $P_i$ and daily energies $E_i$ drawn once at random (seed 7).
 Starts are uniform on hours 0--13. Durations are uniform on 6--14 hours
@@ -141,8 +147,8 @@ This envelope contains every feasible fleet profile but is generally larger than
 The aggregate optimum, computed on the day-ahead adaptive forecast, is then split into site schedules by an LP that minimises the site energy left undelivered while never exceeding the aggregate profile.
 Grouping the sites into $k$ clusters of similar windows and using one envelope per cluster interpolates between the single envelope ($k=1$) and the exact model ($k=30$).
 
-\section{Forecast accuracy and the value of flexibility}
-\subsection{Accuracy and calibration}
+\section{Evaluation of the carbon forecasts}
+\subsection{Predictive performance across horizons}
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{forecast_skill_DK1.pdf}\\[2pt]
@@ -171,7 +177,6 @@ $h$ & persistence & adaptive ARX & trees & persistence & adaptive ARX & trees\\
 \bottomrule
 \end{tabular}
 \end{table}
-
 
 \begin{table}[!htbp]
 \centering\small
@@ -221,7 +226,7 @@ Year & Gaussian & QR & QR+ACI & Gaussian & QR & QR+ACI\\
 \end{tabular}
 \end{table}
 
-\subsection{Value for a flexible load}
+\subsection{Savings at a single site}
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{scheduling_value.pdf}
@@ -257,8 +262,9 @@ With $\beta=0.5$ the 95th percentile of daily regret rises from \DKabRegPnfRls{}
 For a fixed amount of energy shifted within a day only the ranking of the hours matters, and the errors of different hours are positively correlated (mean correlation of the copula normal scores \DKacopCorr{} in DK1 and \DKbcopCorr{} in DK2), so hedging across hours buys little.
 Uncertainty information is likely to matter more for decisions whose cost depends on the level of the intensity, such as a day-ahead flexibility commitment or a carbon budget.
 
-\subsection{Aggregating a heterogeneous fleet}
-\begin{figure}[!htbp]
+\section{Feasible schedules for a heterogeneous fleet}
+\subsection{Shortfalls in aggregate schedules}
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.6\linewidth]{aggregation.pdf}
 \caption{Fleet of 30 sites, day-ahead schedules on the adaptive forecast: energy of the aggregate plan that cannot be delivered by the sites, and the optimism of the planned emissions, against the number of aggregate groups ($k=30$ is exact).}
@@ -274,15 +280,11 @@ A compact flexibility representation for a fleet therefore needs either a disagg
 \input{dispatch}
 
 \section{Discussion}
-The most useful forecast depends on what a controller can still change.
-Before the auction, past prices give a modest improvement over a recent
-frequency for predicting a split. After clearing, known price differences
-inform the carbon forecast. Within a zone, shifting a fixed energy budget
-requires an ordering of slots. Across zones, a dispatcher needs to know
-whether the difference exceeds the cost of moving a job. The empirical
-advantage of the combined forecast is smaller than the gain from placement
-freedom. A site operator can compare the latter with the energy and service
-cost of transfer on its own network.
+Before the auction, price histories help predict a split between zones.
+After clearing, the price spread informs the carbon forecast.
+Scheduling a fixed load locally requires a ranking of hours.
+Moving it across zones also requires an estimate of how much carbon
+the move saves relative to its transfer cost.
 
 The two-zone trial puts these effects on the same scale. With transfer
 capacity already available, combining forecasts saves an average of
@@ -306,19 +308,14 @@ one spread. Calibrating the maximum error raises whole-day coverage to
 
 The gap between feasible and aggregate schedules depends on the structure retained in the model. A summed envelope loses the link between jobs and time windows. The flow construction retains that link for divisible energy. The paired model treats each job as indivisible and requires a common window within a pair. Cooling, heterogeneous hardware and communication limits can couple decisions across hours. A larger model could combine thermal flexibility functions \cite{junker2018,madsen2025} with coherent forecasts across time scales \cite{ronlev2026}.
 
-The matched-day comparison removes days with missing observations or
-predictions in either zone. A service running every day would need a
-fallback policy when inputs arrive late. It would also need a record of
-when each scheduling request was accepted, its deadline and whether a
-transfer finished in time. These observations would allow the replay to
-price a missed deadline alongside energy consumption. The current fixed
-windows make it possible to isolate the value of geographical flexibility,
-while the overhead experiment identifies the range over which a simple
-decision rule retains that value.
+The comparison covers days with observations and predictions in both
+zones. An operational policy needs a fallback for missing inputs.
+Arrival times, deadlines and transfer completion times would allow a
+replay to account for late jobs alongside energy consumption.
 
 Energinet reports average consumption intensity. Estimating the response of marginal generators, including imports \cite{leerbeck2020}, requires a separate grid model. The archive also lacks a full history of input releases. The replay uses assumed availability times, so later revisions and auction delays remain potential sources of error.
 
-\begin{thebibliography}{99}\small
+\begin{thebibliography}{99}\small\setlength{\itemsep}{2pt plus 1pt}\setlength{\parskip}{0pt}
 \bibitem{auer2002} P.~Auer, N.~Cesa-Bianchi, Y.~Freund and R.~E.~Schapire. The nonstochastic multiarmed bandit problem. \emph{SIAM Journal on Computing}, 32:48--77, 2002.
 \bibitem{gibbs2021} I.~Gibbs and E.~Cand\`es. Adaptive conformal inference under distribution shift. \emph{NeurIPS}, 2021.
 \bibitem{junker2018} R.~G.~Junker et al. Characterizing the energy flexibility of buildings and districts. \emph{Applied Energy}, 225:175--182, 2018.

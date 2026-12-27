@@ -2,12 +2,12 @@
 
 [Read PDF](https://teamfan.github.io/dk-carbon-intensity-forecasting/danish-carbon-intensity.pdf) · [GitHub](report/main.pdf) · [LaTeX](report/main.tex) · [Results](results/) · [Citation](CITATION.cff)
 
-When does a better carbon forecast change where a computing job should run?
-The study follows a delivery day in western and eastern Denmark (DK1 and
-DK2), from the price forecast before the electricity auction to the choice
-of hour and site after the auction.
+A flexible computing job can move to another hour or to another site.
+In western and eastern Denmark (DK1 and DK2), the scheduling decision
+depends on the hourly ranking of carbon intensity. The choice of site
+also depends on the expected saving relative to the cost of a transfer.
 
-## Forecasts and decisions
+## Forecasts before and after the electricity auction
 
 The first half of 2023 initialises the models. The second half sets the
 tuning parameters. The test period runs from January 2024 through September

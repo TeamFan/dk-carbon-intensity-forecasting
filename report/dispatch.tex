@@ -1,4 +1,4 @@
-\section{When should work move between zones?}
+\section{Dispatch across the two Danish price zones}
 An error common to both zones cancels out of their hourly difference.
 Small errors of opposite signs can reverse the preferred destination. I therefore evaluate the DK1 minus DK2
 spread and compare identical workloads with and without placement freedom.
@@ -7,7 +7,7 @@ There are 963 common complete delivery days from 2 January 2024 through
 observations and all three base predictions. The sample includes 356, 345
 and 262 days in successive years. Outages can change this composition.
 
-\subsection{Forecasting and allocating across zones}
+\subsection{Allocating transfers from forecast intensity differences}
 For each zone, write $a$ for ARX and $b$ for the trees. The forecast
 $b+w(a-b)$ uses one weight across delivery hours. Least squares on complete
 paired days from $D-91$ through $D-2$ gives
@@ -55,7 +55,7 @@ cheapest required slots constructs a feasible schedule. With a fixed 24-hour
 grid the cost is $O(n\log n)$ for $n$ sites. The pairing assumption confines
 this result to workloads that share deadlines and can run at either site.
 
-\subsection{Counterfactual costs and delayed feedback}
+\subsection{Evaluation of dispatch rules with delayed feedback}
 \begin{table}[ht]
 \centering
 \caption{Matched-day replay. Errors are in \gk. Cost includes transfers and
@@ -98,7 +98,7 @@ intensity curves costs 67.44. The former's paired excess over always allowing
 transfers is 0.042\,kg/MWh (seven-day interval $[-0.003,0.114]$).
 The extra selection step offers little here.
 
-\paragraph{A regret benchmark.}
+\paragraph{A regret bound for online selection.}
 A second selector uses exponential weights \cite{auer2002} in four separate
 streams indexed by calendar parity and whether predicted gain reaches
 5\,kg/MWh. Parity ensures feedback arrives before the stream is used again.
@@ -131,7 +131,7 @@ For 100, 500 and 1,000 sites, median dispatch times were 0.040, 0.138 and
 in-memory slot assignment and sorting. Deployment latency would also include
 telemetry, communication and job transfer.
 
-\subsection{A fixed cost for enabling transfers}
+\subsection{Reservation fees for transfer capacity}
 An operator may have to reserve capacity before it knows how many jobs
 will move. Let $f$ be an illustrative daily reservation cost divided by
 the fleet's 300\,MWh, in addition to the 5\,kg per transfer. It applies

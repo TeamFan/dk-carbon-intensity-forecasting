@@ -1,4 +1,4 @@
-\section{An executable fleet profile with a shared power limit}
+\subsection{Exact aggregation under a shared power limit}
 \label{sec:peak}
 The shortfall in Figure~\ref{fig:agg} appears because a site can use
 only the hours in its own window. A useful aggregate must preserve
@@ -15,7 +15,7 @@ where $p(S)=\sum_{h\in S}p_h$. Each group can compute its own sum and
 pass a single number per query to the next level. This additive
 representation supports arbitrary groups of sites.
 
-\paragraph{Feasibility.}
+\paragraph{Feasibility of an hourly commitment.}
 Join a source to each site with capacity $E_i$, each site to each hour
 with capacity $U_{ih}$ and each hour to the sink with capacity $p_h$.
 For a cut with the hours in $S$ on the sink side, placing each site on
@@ -37,7 +37,7 @@ flow at one of these lower bounds certifies optimality. For this fleet
 $E_\Sigma=95.647$\,MWh. The binding set consists of hours 04:00 through
 21:00 UTC inclusive, yielding $B_*=4.3586$\,MW.
 
-\paragraph{Optimality at a given cap.}
+\paragraph{Optimal dispatch at a given power limit.}
 Open the hour-to-sink arcs in order of increasing forecast intensity,
 earliest first on ties. After each opening, augment the residual flow to
 its maximum. Reassignment between sites is allowed. A path ends upon
