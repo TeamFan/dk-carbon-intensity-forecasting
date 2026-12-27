@@ -11,7 +11,7 @@ refitted monthly on the trailing year (non-linear benchmark).
 Probabilistic models on top of the RLS forecast: Gaussian with recursive
 (EWMA) variance; linear quantile regression refitted monthly on the trailing
 year with exponential down-weighting; the latter with adaptive conformal
-widening of the central 80% and 90% intervals.
+calibration of the central 80% and 90% intervals.
 
 Evaluation period: 2024-01-01 to 2026-09-30 (UTC).
 """

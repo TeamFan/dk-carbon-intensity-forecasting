@@ -2,7 +2,7 @@
 
 Information discipline: a forecast issued at origin t (after hour t is observed)
 for target t+h may use y up to t and day-ahead inputs (wind/solar forecasts,
-day-ahead price) published before t.  Every adaptive model is updated with the
+day-ahead price) available by the end of t. Every adaptive model is updated with the
 pair (x_t, y_{t+h}) only once y_{t+h} has been observed, i.e. at time t+h.
 """
 from __future__ import annotations
@@ -61,7 +61,7 @@ def run_direct_rls(X: np.ndarray, y: np.ndarray, origins: np.ndarray, h: int,
 # --------------------------------------------------------------------------
 def quantile_regression(X: np.ndarray, y: np.ndarray, tau: float,
                         w: np.ndarray | None = None) -> np.ndarray:
-    """min_b sum_i w_i rho_tau(y_i - x_i' b), solved exactly with HiGHS."""
+    """min_b sum_i w_i rho_tau(y_i - x_i' b), solved as a linear programme with HiGHS."""
     n, d = X.shape
     w = np.ones(n) if w is None else w
     # variables: b+ (d), b- (d), u+ (n), u- (n)
@@ -89,12 +89,14 @@ def pinball(y: np.ndarray, q: np.ndarray, tau: float) -> np.ndarray:
 def aci_widen(lo: np.ndarray, hi: np.ndarray, y: np.ndarray, origins: np.ndarray, h: int,
               alpha: float, gamma: float = 0.005, scale_window: int = 24 * 60,
               min_scores: int = 200) -> tuple:
-    """Symmetric additive widening of [lo, hi] with an online-updated level.
+    """Symmetric adjustment of [lo, hi] with an online-updated level.
 
     The miss indicator for origin j is only known at time origins[j]+h, so the
     level used at origin i is updated with misses of earlier targets only.
-    The widening is the (1-alpha_t) empirical quantile of the conformity score
+    The adjustment is the (1-alpha_t) empirical quantile of the conformity score
     max(lo - y, y - hi) over the last `scale_window` resolved forecasts.
+    A negative adjustment can give an empty prediction set (lower > upper).
+    Both the online update and the coverage score count it as a miss.
     """
     n = len(y)
     a_t = alpha
@@ -119,11 +121,22 @@ def aci_widen(lo: np.ndarray, hi: np.ndarray, y: np.ndarray, origins: np.ndarray
     return out_lo, out_hi
 
 
+def aci_scores(df):
+    """Coverage and Lebesgue length of each conformal prediction set."""
+    out = {}
+    for level in (80, 90):
+        lo, hi = df[f"aci_lo{level}"], df[f"aci_hi{level}"]
+        out[f"cov{level}"] = float(np.mean((lo <= df.y) & (df.y <= hi)))
+        out[f"empty{level}"] = int((hi < lo).sum())
+        out[f"width{level}"] = float(np.mean(np.maximum(hi - lo, 0.0)))
+    return out
+
+
 # --------------------------------------------------------------------------
 # Scenario generation: Gaussian copula on probability-integral transforms
 # --------------------------------------------------------------------------
 def pit_from_quantiles(y: float, taus: np.ndarray, q: np.ndarray) -> float:
-    """Piecewise-linear predictive CDF evaluated at y (clipped to (0,1))."""
+    """Interpolate between quantiles and use mid-tail ranks outside their range."""
     if y <= q[0]:
         return taus[0] / 2
     if y >= q[-1]:
@@ -132,7 +145,7 @@ def pit_from_quantiles(y: float, taus: np.ndarray, q: np.ndarray) -> float:
 
 
 def sample_from_quantiles(u: np.ndarray, taus: np.ndarray, q: np.ndarray) -> np.ndarray:
-    """Inverse of the piecewise-linear CDF with linear tails to taus[0], taus[-1]."""
+    """Quantile interpolation with linear extrapolation beyond the outer knots."""
     lo_slope = (q[1] - q[0]) / (taus[1] - taus[0])
     hi_slope = (q[-1] - q[-2]) / (taus[-1] - taus[-2])
     x = np.interp(u, taus, q)

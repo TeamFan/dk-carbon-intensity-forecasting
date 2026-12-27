@@ -38,8 +38,8 @@ NEIGHBOURS = {"DK1": ("DE", "NO2", "SE3"), "DK2": ("DE", "SE4")}
 def spread_features(d: pd.DataFrame, area: str) -> np.ndarray:
     """Day-ahead price spreads to interconnected zones (known after the auction).
 
-    A near-zero spread means the zones are coupled in the auction, i.e. the
-    marginal supply is shared with that neighbour."""
+    A small absolute spread is a proxy for price convergence. It does
+    not identify the binding network constraints."""
     cols = []
     for z in NEIGHBOURS[area]:
         sp = (d["price_da"] - d[f"price_{z}"]).to_numpy()
@@ -57,19 +57,17 @@ def _z(x, s):
 
 
 def _delivery_day_available(idx: pd.DatetimeIndex, origin_pos: np.ndarray, target_pos: np.ndarray) -> np.ndarray:
-    """True when target hour's local CET/CEST Nord Pool delivery day has cleared by origin end (t+1h).
+    """Assume delivery-day data are available at 13:00 Copenhagen time on D-1.
 
-    Nord Pool / SDAC day-ahead auctions clear at 12:00 Europe/Copenhagen on local day D_loc - 1.
-    An interval starting at UTC timestamp `t` finishes at `t + 1h`, so day-ahead prices/forecasts
-    for target hour `T` are published whenever `local(t + 1h) >= (local_date(T) - 1 day) 12:00`.
+    The issue time is the end of the observed hour. Use local calendar
+    dates so a clock change does not shift the publication cutoff.
     """
     utc = idx.tz_localize("UTC") if idx.tz is None else idx.tz_convert("UTC")
     loc = utc.tz_convert("Europe/Copenhagen")
     issue_loc = (utc[origin_pos] + pd.Timedelta(hours=1)).tz_convert("Europe/Copenhagen")
     tgt_day = loc[target_pos].tz_localize(None).normalize()
-    # Local date D_loc clears at 12:00 local time on D_loc - 1 day (DST-safe via date arithmetic)
-    clear_loc = (tgt_day - pd.Timedelta(days=1)) + pd.Timedelta(hours=12)
-    return np.asarray(issue_loc.tz_localize(None) >= clear_loc, dtype=bool)
+    cutoff = tgt_day - pd.Timedelta(days=1) + pd.Timedelta(hours=13)
+    return np.asarray(issue_loc.tz_localize(None) >= cutoff, dtype=bool)
 
 
 def design_short_term(d: pd.DataFrame, h: int, area: str) -> tuple:
@@ -125,7 +123,7 @@ def design_day_ahead(d: pd.DataFrame, target_hour: int, area: str) -> tuple:
     sz = _z(d["solar_da"].to_numpy(), s["solar_da"])
     pz = _z(d["price_da"].to_numpy(), s["price_da"])
     sp = spread_features(d, area)
-    # Daily means computed strictly over the local CET/CEST delivery day cleared at D-1 12:00 local
+    # Daily means computed strictly over the local CET/CEST delivery day available by 13:00 local on D-1
     utc = d.index.tz_localize("UTC") if d.index.tz is None else d.index.tz_convert("UTC")
     loc_day = utc.tz_convert("Europe/Copenhagen").normalize()
     pday = pd.Series(pz, index=d.index).groupby(loc_day).transform("mean").to_numpy()

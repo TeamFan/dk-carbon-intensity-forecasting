@@ -12,6 +12,7 @@ import pandas as pd
 from scipy.stats import norm
 
 from features import TEST_END, VALID_END
+from models import aci_scores
 from run_forecast import TAUS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,15 +66,6 @@ def prob_scores(df, prefix):
         out[f"cov{lev}"] = float(np.mean((df.y >= lo) & (df.y <= hi)))
         out[f"width{lev}"] = float(np.mean(hi - lo))
     out["reliability"] = [float(np.mean(df["y"].to_numpy() <= Q[:, k])) for k in range(len(TAUS))]
-    return out
-
-
-def aci_scores(df):
-    out = {}
-    for lev in (80, 90):
-        lo, hi = df[f"aci_lo{lev}"], df[f"aci_hi{lev}"]
-        out[f"cov{lev}"] = float(np.mean((df.y >= lo) & (df.y <= hi)))
-        out[f"width{lev}"] = float(np.mean(hi - lo))
     return out
 
 
