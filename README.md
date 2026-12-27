@@ -7,56 +7,58 @@ In western and eastern Denmark (DK1 and DK2), the scheduling decision
 depends on the hourly ranking of carbon intensity. The choice of site
 also depends on the expected saving relative to the cost of a transfer.
 
-## Forecasts before and after the electricity auction
+## When to run a job
 
-The first half of 2023 initialises the models. The second half sets the
-tuning parameters. The test period runs from January 2024 through September
-2026. The auction study follows Copenhagen delivery dates. The placement
-study requires complete 24-hour UTC days in both zones.
+At 16:00 UTC the operator schedules the next UTC day. The replay assumes
+that prices and renewable forecasts arrive on the publication schedule
+in Table 1. For hours beyond the cleared delivery date it uses inputs
+from 24 hours earlier. The first half of 2023
+initialises the models, the second sets the tuning parameters, and the
+test period runs from January 2024 through September 2026.
 
-| Test measure | DK1 | DK2 |
+| Day-ahead measure | DK1 | DK2 |
 | --- | ---: | ---: |
-| Pre-auction price MAE, previous day → rolling ridge (€/MWh) | 29.64 → 25.78 | 31.53 → 27.10 |
-| Day-ahead carbon MAE, previous day → adaptive ARX (g CO₂/kWh) | 47.9 → 27.9 | 27.3 → 18.4 |
-| Day-ahead carbon MAE, boosted trees (g CO₂/kWh) | 29.7 | 17.9 |
-| Coverage of the 90% adaptive conformal interval | 90.0% | 90.5% |
+| Carbon MAE, diurnal persistence → adaptive ARX (g CO₂/kWh) | 47.9 → 27.9 | 27.3 → 18.4 |
+| Carbon MAE, boosted trees (g CO₂/kWh) | 29.7 | 17.9 |
+| Pooled coverage of the 90% adaptive conformal interval | 90.0% | 90.5% |
 | Reduction relative to uniform operation, 6 MWh/day scheduled with ARX | 24.4% | 22.6% |
-
-At 09:00 UTC the rolling forecast estimates the probability of a zonal
-price difference of at least €0.50/MWh. Across 24,095 delivery hours on
-1,004 local dates, the Brier score falls from 0.2243 for the trailing
-28-day frequency to 0.2145. [Daily market losses](results/market.csv)
-include the number of hours on each date.
-
-For a synthetic fleet of 30 sites (seed 7), adding up site limits produces
-schedules that leave 7.6–7.9% of the planned energy undeliverable. A
-[network flow](src/flexibility.py) respects each site's operating window,
-places all 95.647 MWh and certifies a minimum shared peak of 4.359 MW.
 
 ![Scheduling value of day-ahead forecasts in the two zones](results/figures/scheduling_value.png)
 
-On 963 matched days, a rolling combination of ARX and trees gives a mean
-absolute error of 22.11 g CO₂/kWh across zones. Hourly intervals for the
-difference between zones cover all 24 hours on 38.94% of days. Calibrating
-against the daily maximum error widens the intervals and raises joint
-coverage to 91.59%.
+## When to move a job
 
-In the [100-site simulation](results/dispatch.csv) (seed 42), each pair
-can move two jobs, with a fleet limit of 30 and a charge of 5 kg CO₂ per
-move. With the same forecasts, mean cost falls from 70.77 kg CO₂/MWh for
-local execution to 67.43 with transfers. Transfers cost more on 167 days.
-At a [daily reservation charge](results/activation.csv) of 4 kg CO₂/MWh,
-booking only when forecast savings exceed the charge saves 0.82 kg CO₂/MWh.
-Booking every day costs an extra 0.67 kg CO₂/MWh. These comparisons use
-average consumption intensity and hold the observed grid path fixed.
+The [100-site simulation](results/dispatch.csv) compares identical jobs on
+963 days with complete data in both zones. A rolling combination of ARX
+and boosted trees supplies the forecasts. Each pair of sites can move up
+to two jobs, with a fleet limit of 30 moves at 5 kg CO₂ each.
 
-[Hourly dispatch](src/intraday.py) uses the latest short-term forecasts
-to decide which jobs to start. On the [same 963 days](results/intraday.csv),
-keeping the day-ahead assignments and updating only the start times costs
-65.39 kg CO₂/MWh. Allowing the remaining jobs to change sites costs 64.46,
-compared with 67.43 for the day-ahead schedule. A one-hour delay in the
-forecast feed raises the hourly policy's cost to 65.50 kg CO₂/MWh.
-The replay uses synthetic workloads and a fixed historical grid trajectory.
+| Decisions available | Mean cost (kg CO₂/MWh) |
+| --- | ---: |
+| Choose start times a day ahead, keep jobs local | 70.77 |
+| Also allow transfers a day ahead | 67.43 |
+| Revise start times hourly at the assigned sites | 65.39 |
+| Revise both timing and destination hourly | 64.46 |
+
+Day-ahead transfers raise costs on 167 days. At an additional
+[daily reservation charge](results/activation.csv) of 4 kg CO₂/MWh,
+booking only when forecast savings exceed the charge saves 0.82 kg CO₂/MWh
+over staying local. Booking every day costs an extra 0.67. The
+[hourly comparison](results/intraday.csv) keeps the same jobs and transfer
+allowance. All policies use average consumption intensity and hold the
+historical grid trajectory fixed.
+
+## Scope of the other calculations
+
+The appendix considers [30 sites with different operating windows](src/flexibility.py)
+and divisible work that stays local. A pooled schedule leaves 7.6–7.9%
+of planned energy undeliverable. A network flow assigns all 95.647 MWh
+and gives a minimum shared peak of 4.359 MW.
+
+The [pre-auction calculation](src/market.py) predicts prices at 09:00 UTC
+before the market clears. Its [daily losses](results/market.csv) cover
+24,095 hours on 1,004 Copenhagen delivery dates. The scheduling study
+uses published prices once available. The additional online selection
+rules in the policy script are exploratory comparisons.
 
 ## Data
 
@@ -118,8 +120,8 @@ the existing raw cache. Both `data/raw/` and `data/processed/` stay local.
 
 With the local hourly tables in place, `python src/intraday.py` needs
 only NumPy, pandas and the archived day-ahead results. It reconstructs
-the 12 short-term autoregressions for each zone, reports the paired
-comparisons and times the dispatch step at three fleet sizes.
+the 12 short-term autoregressions for each zone and reports the paired
+comparisons.
 
 The report builds directly from the archived tables and figures with
 `latexmk -cd -pdf report/main.tex`. The two forecast examples are available

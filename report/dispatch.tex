@@ -1,14 +1,19 @@
-\section{Dispatch across the two Danish price zones}
-An error common to both zones cancels out of their hourly difference.
-Small errors of opposite signs can reverse the preferred destination. I therefore evaluate the DK1 minus DK2
-spread and compare identical workloads with and without placement freedom.
+\section{The value of moving jobs between zones}
+\label{sec:dispatch}
+The single-site benchmark changes the hours of operation. To isolate
+the value of changing location, I now compare two schedules for the
+same jobs. One keeps every job in its original zone and the other
+allows a limited number of transfers. Both schedules can choose start
+times within the same windows and both use the same forecasts.
+
 There are 963 common complete delivery days from 2 January 2024 through
 29 September 2026. A day enters the comparison if both zones have all 24
 observations and all three base predictions. The sample includes 356, 345
 and 262 days in successive years. Outages can change this composition.
 
-\subsection{Allocating transfers from forecast intensity differences}
-For each zone, write $a$ for ARX and $b$ for the trees. The forecast
+\subsection{Forecasting the difference between zones}
+ARX and trees have different relative accuracy in the two zones.
+For each zone, write $a$ for the ARX forecast and $b$ for the tree forecast. The forecast
 $b+w(a-b)$ uses one weight across delivery hours. Least squares on complete
 paired days from $D-91$ through $D-2$ gives
 \[
@@ -19,6 +24,9 @@ weights. At 16:00 UTC on $D-1$ the last eight hours of that day are still
 unknown. Both fitting and calibration stop at $D-2$ and require at least 60
 complete days. Mean ARX weights are 0.69 in DK1 and 0.56 in DK2.
 
+The spread is the intensity in DK1 minus that in DK2. For a job
+committed a day ahead, even a well-calibrated hourly interval may miss
+the spread in one or more of the hours available to the scheduler.
 Let $e_{dh}$ be the realised spread minus its combined forecast for day $d$
 and hour $h$. For each hour, take the $\lceil0.9(m+1)\rceil$-th smallest
 $|e_{dh}|$ over $m$ complete past days in the same window. Using this radius
@@ -28,14 +36,16 @@ on only 38.94\% of days. Calibrating instead on $\max_h|e_{dh}|$ yields
 222.6\,\gk. These are rolling empirical frequencies. Serial dependence and
 drift preclude a direct exchangeability argument for future coverage.
 
-\paragraph{A shared transfer limit.}
+\subsection{Allocating a limited number of transfers}
+The intervals describe forecast uncertainty. The dispatch rule uses
+the point forecasts, so the effect of changing the transfer limit can
+be measured with the forecast held fixed.
 Each of 50 pairs contains one site in each zone. A pair draws a common
 window length uniformly from 6 to 12 hours and a uniform start among feasible
 integer hours (seed 42). Windows stay fixed throughout the replay. Each site
 owns three one-hour, 1\,MW jobs and can run one at a time. At most two
-jobs per pair and 30 across the fleet may move. A transfer carries a
-hypothetical accounting cost $\tau=5$ kg per job. Identical jobs within
-a pair make opposite transfers redundant.
+jobs per pair and 30 across the fleet may move. Each move costs $\tau=5$ kg in the
+simulation. With identical jobs, transfers in opposite directions cancel.
 
 Let $C_{iz}(k)$ sum the $k$ cheapest hourly intensities in pair $i$'s
 window in zone $z$. In kg, the dispatch problem is
@@ -55,11 +65,13 @@ cheapest required slots constructs a feasible schedule. With a fixed 24-hour
 grid the cost is $O(n\log n)$ for $n$ sites. The pairing assumption confines
 this result to workloads that share deadlines and can run at either site.
 
-\subsection{Evaluation of dispatch rules with delayed feedback}
+\subsection{Day-ahead costs on matched days}
 \begin{table}[ht]
 \centering
 \caption{Matched-day replay. Errors are in \gk. Cost includes transfers and
-is divided by 300\,MWh each day. Perfect information faces the same cap.}
+is divided by 300\,MWh each day. Perfect information faces the same cap.
+Differences are computed before rounding.}
+\label{tab:matched}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Policy & Zone MAE & Spread MAE & Moves/day & kg CO$_2$/MWh \\
@@ -73,7 +85,8 @@ Perfect information & --- & --- & 28.91 & 58.72 \\
 \bottomrule
 \end{tabular}
 \end{table}
-Allowing placement saves 3.33\,kg/MWh (4.71\%) on average, although it
+The two rows for the combined forecast in Table~\ref{tab:matched}
+isolate the effect of transfers. Allowing placement saves 3.33\,kg/MWh (4.71\%) on average, although it
 increases cost on 167 days. A paired circular block bootstrap of daily
 differences gives a 95\% percentile interval of $[2.94,3.73]$ with seven-day
 blocks and $[2.74,3.91]$ with 28-day blocks (2,000 draws, missing dates
@@ -81,117 +94,22 @@ retained in the calendar and omitted from each mean). Replacing ARX with
 the combination at the same cap saves 0.42\,kg/MWh $[0.28,0.56]$ with
 seven-day blocks. These intervals describe sampling variability conditional
 on the fitted forecasts and fleet. Reoptimising at tolls of 0, 15 and 30 kg
-gives placement gains of 3.82, 2.46 and 1.51\,kg/MWh. The largest gains
-thus come from access to different locations.
+gives placement gains of 3.82, 2.46 and 1.51\,kg/MWh. The
+saving falls as the charge per move rises.
 
-To test whether a selector can anticipate costly transfers, I let it choose
-between local and transferable dispatch with the combined forecast.
-For action $a$, let $c_a$ and $\widehat c_a$ be realised and predicted cost per MWh. The context $x$
-contains an intercept, predicted placement gain divided by 10, mean absolute
-ARX--tree disagreement divided by 20 and mean hourly spread radius divided
-by 50. I initialise $A_a=I$, $b_a=0$, choose the largest
-$x^\top A_a^{-1}b_a+0.25\sqrt{x^\top A_a^{-1}x}$, and add $xx^\top$
-and $x(\widehat c_{\rm local}-c_a)/50$ to the respective statistics once
-the full delivery day is observed. A decision for day $D$ can therefore
-use feedback only through $D-2$. Updating only the chosen action permits transfers on
-97.0\% of days and costs 67.48\,kg/MWh. Updating both using the public
-intensity curves costs 67.44. The former's paired excess over always allowing
-transfers is 0.042\,kg/MWh (seven-day interval $[-0.003,0.114]$).
-The extra selection step offers little here.
-
-\paragraph{A regret bound for online selection.}
-A second selector uses exponential weights \cite{auer2002} in four separate
-streams indexed by calendar parity and whether predicted gain reaches
-5\,kg/MWh. Parity ensures feedback arrives before the stream is used again.
-For a fixed replay of $T$ observations spanning $H$ calendar days, let
-$\ell_a=[c_a/300]_{[0,1]}$. Clipping is inactive for both actions here.
-With $q$ the normalised weights (initially uniform), sample $A$ from
-$p=(1-\gamma)q+\gamma(1/2,1/2)$, where $\gamma=\min(0.05,2/\sqrt H)$.
-Multiply each weight by $\exp(-\eta\widehat\ell_a)$ with
-$\widehat\ell_a=\ell_A\mathbf1\{A=a\}/p_a$ and
-$\eta=\sqrt{4(1-\gamma)\log(2)/H}$.
-
-Against the best fixed action in each stream the expected cumulative
-normalised excess loss is bounded by
-\[
- 4\log(2)/\eta+\eta T/(1-\gamma)+\gamma T .
-\]
-Indeed, bounding the log weight sum above using $e^{-v}\le1-v+v^2/2$
-for $v\ge0$ and below by the comparator's log weight gives
-$\log(2)/\eta$ per stream plus half the learning rate times the sum of
-$q$-weighted second moments. Conditional unbiasedness and
-$\sum_a q_a\ell_a^2/p_a\le2/(1-\gamma)$ give the first two terms.
-Mixing costs at most $\gamma$ per round. The $O(\sqrt H)$ bound compares policies within a fixed partition of contexts.
-Across 500 runs the selector costs 69.05\,kg/MWh (between-run standard
-deviation 0.08). Transfers help on average in both contexts, so exploration
-carries a measurable cost.
-
-For 100, 500 and 1,000 sites, median dispatch times were 0.040, 0.138 and
-0.256\,ms, with 95th percentiles 0.044, 0.148 and 0.272\,ms on an arm64 Mac
-(Python 3.12, NumPy 2.3.5, 20 warm-ups and 500 calls per size). This measures
-in-memory slot assignment and sorting. Deployment latency would also include
-telemetry, communication and job transfer.
-
-\subsection{Reservation fees for transfer capacity}
-An operator may have to reserve capacity before it knows how many jobs
-will move. Let $f$ be an illustrative daily reservation cost divided by
-the fleet's 300\,MWh, in addition to the 5\,kg per transfer. It applies
-whenever the option is enabled. Write $g_t$ for the realised saving
-relative to local execution, net of $f$, and $v_t$ for the forecast
-saving before reservation. The direct rule enables placement if $v_t>f$.
-
-Public intensity observations also allow a comparison with an online
-mixture of threshold rules. For each $a\in\{-\infty,0,1,\ldots,10,\infty\}$
-write $I_{ta}=\mathbf1\{v_t>a\}$. Use separate uniform initial weights for
-even and odd dates. Within the active stream enable with probability
-$\sum_a q_{ta} I_{ta}$, where $q$ denotes normalized weights. Once both
-costs are observable multiply weight $a$ by
-$\exp(\eta I_{ta}[g_t]_{[-B,B]})$, with $B=20$ and
-$\eta=\sqrt{16\log(13)/H}/B$. The clip is inactive across the seven
-scenarios. Conditional on the replay, expected savings can be computed
-directly by multiplying the enabling probability by the realised gain.
-
-The range of the 13 clipped rewards on any one day has length at most
-$B$, since each reward is zero or the same clipped gain. Hoeffding's
-lemma bounds the log weight growth above by the weighted mean reward
-times $\eta$ plus $\eta^2 B^2/8$ per observation. Retaining the largest
-final weight gives the lower bound in each stream. Relative to the best
-threshold per parity the cumulative expected shortfall is at most
-$2\log(13)/\eta+\eta B^2 T/8$. The guarantee measures learning within
-this class. Realised operating costs determine which rule is useful.
-
-\begin{table}[htbp]
-\centering\small
-\caption{Mean savings over local execution (kg CO$_2$/MWh) as the fixed
-cost $f$ rises. Hindsight chooses between the same two forecast schedules
-after delivery. The last column is the mixture's enabling probability.}
-\label{tab:fee}
-\begin{tabular}{@{}rrrrrr@{}}
-\toprule
-$f$ & Always & Direct rule & Mixture & Hindsight & Enabled (\%) \\
-\midrule
-0 & 3.33 & 3.33 & 3.04 & 3.55 & 79.2 \\
-1 & 2.33 & 2.43 & 2.18 & 2.80 & 68.7 \\
-2 & 1.33 & 1.74 & 1.47 & 2.17 & 54.8 \\
-3 & 0.33 & 1.25 & 0.94 & 1.65 & 42.1 \\
-4 & $-0.67$ & 0.82 & 0.55 & 1.23 & 31.9 \\
-5 & $-1.67$ & 0.53 & 0.27 & 0.89 & 23.9 \\
-6 & $-2.67$ & 0.32 & 0.09 & 0.62 & 18.1 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Always enabling breaks even at $f=3.33$. The direct rule yields positive
-average savings throughout the grid and uses the announced cost immediately.
-The mixture has to infer which threshold pays off from realised differences.
-At $f=4$ the direct rule gains 0.27\,kg/MWh over the mixture, with a paired
-seven-day block interval of $[0.21,0.34]$ for the two realised policy paths.
-Table~\ref{tab:fee} treats the costs as scenarios. The price of an actual
-reservation would depend on the infrastructure and service contract.
+If the operator must reserve transfer capacity every day, the mean
+saving of 3.33\,kg/MWh is the break-even reservation fee. For illustration, take a fee of
+4\,kg/MWh of the fleet's 300\,MWh, payable whenever transfers are enabled
+in addition to the charge per move. Daily booking then costs
+0.67\,kg/MWh more than staying local. The operator can compute both
+forecast schedules before booking. Reserving capacity only when the
+predicted saving exceeds the fee saves 0.82\,kg/MWh over local execution
+on the same days.
 
 \section{Hourly scheduling of unfinished jobs}
-At 16:00 UTC the operator can assign jobs for the next day. As the day
-unfolds, new observations become available before many jobs have started.
+The day-ahead comparison fixes both the destination and the start time
+of each job at 16:00 UTC on the preceding day. In practice a job that
+has yet to start may still be rescheduled as new observations arrive.
 I use the same 963 days to measure the separate contributions of changing
 start times and changing sites. Each decision commits one hour of work.
 All running jobs finish within that hour.
@@ -219,7 +137,7 @@ short-term forecast is available. Across both zones the ordinary
 feed supplies 427,212 of 427,572 updates for delivery within the day.
 The remaining 360 use the day-ahead value.
 
-\paragraph{Feasibility after an execution.}
+Each completed job limits where the remaining jobs can run.
 For one pair, let $q_1,q_2$ be completed job counts and $r$ the number
 of remaining hours in its common window, including the present hour
 when eligible. If $u$ jobs move on balance to DK1, the sites still need
@@ -257,7 +175,7 @@ is 2.27\,kg/MWh. On 776 days the joint policy saves 4.10\,kg/MWh
 on average. On the other 187 days it costs an additional 1.71\,kg/MWh
 on average.
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering\small
 \caption{Hourly decisions on 963 matched days. Cost and savings are in
 kg CO$_2$/MWh including the transfer charge. Each row uses the day-ahead
@@ -282,14 +200,7 @@ The joint policy with combined forecasts closes 34.1\% of the gap
 between the day-ahead cost and the 58.72\,kg/MWh attainable with perfect
 information. Its savings average 2.92, 2.70 and 3.39\,kg/MWh in the
 three successive test years. With 28-day blocks the interval for the
-pooled saving is $[2.59,3.37]$. Using the direct ARX forecast alone
+pooled saving is $[2.59,3.37]$. Using direct ARX for the short-term updates
 costs 0.31 more $[0.21,0.41]$. Delaying the feed by an hour has a larger
 effect, raising cost by 1.04 $[0.89,1.20]$. A schedule that waits for a
 cleaner hour can lose an opportunity that a later forecast cannot recover.
-
-On the same arm64 platform, the median time to find an hourly completion
-was 0.062, 0.144 and 0.256\,ms at 100, 500 and 1,000 sites.
-The corresponding 95th percentiles were 0.073, 0.173 and 0.406\,ms.
-Each run processes the final 22 matched days in order and times 500
-calls after 28 warm-ups. The measurement starts with the forecast in
-memory and ends when the current action is available.

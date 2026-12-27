@@ -11,12 +11,9 @@ in hour $h$, zero outside its window. For a set of hours $S$ define
 \]
 A nonnegative hourly commitment $p$ with $\sum_h p_h=E_\Sigma=\sum_i E_i$
 can be allocated exactly if and only if $p(S)\le R(S)$ for every $S$,
-where $p(S)=\sum_{h\in S}p_h$. Each group can compute its own sum and
-pass a single number per query to the next level. This additive
-representation supports arbitrary groups of sites.
+where $p(S)=\sum_{h\in S}p_h$. Each group contributes separately to $R(S)$.
 
-\paragraph{Feasibility of an hourly commitment.}
-Join a source to each site with capacity $E_i$, each site to each hour
+To see why the inequalities suffice, join a source to each site with capacity $E_i$, each site to each hour
 with capacity $U_{ih}$ and each hour to the sink with capacity $p_h$.
 For a cut with the hours in $S$ on the sink side, placing each site on
 its cheaper side gives cut capacity $R(S)+p(S^c)$. The minimum cut
@@ -37,8 +34,8 @@ flow at one of these lower bounds certifies optimality. For this fleet
 $E_\Sigma=95.647$\,MWh. The binding set consists of hours 04:00 through
 21:00 UTC inclusive, yielding $B_*=4.3586$\,MW.
 
-\paragraph{Optimal dispatch at a given power limit.}
-Open the hour-to-sink arcs in order of increasing forecast intensity,
+For a given feasible peak limit, open the hour-to-sink arcs in order
+of increasing forecast intensity,
 earliest first on ties. After each opening, augment the residual flow to
 its maximum. Reassignment between sites is allowed. A path ends upon
 reaching the sink, so earlier hourly totals never decrease. Every prefix
@@ -46,7 +43,7 @@ of the ordered hours attains its maximum possible energy. If $c_1\le
 \cdots\le c_{24}$ are the sorted intensities and $P_j$ the corresponding
 prefix sums of energy, the cost is
 $c_{24}E_\Sigma-\sum_{j=1}^{23}(c_{j+1}-c_j)P_j$.
-Maximizing all $P_j$ simultaneously minimizes this expression. The same
+Maximising all $P_j$ simultaneously minimises this expression. The same
 argument allows time-varying limits.
 
 \begin{table}[htbp]
@@ -66,11 +63,8 @@ $B_*$ & 4.359 & 9,393 & 4.359 & 5,988 \\
 \end{tabular}
 \end{table}
 
-The unconstrained fleet totals match the planned linear-programme costs
-on all 1,930 zone-days. On four days per zone, tied forecasts allow
-different allocations and hence different realised costs. Table~\ref{tab:cap}
-uses the same chronological tie rule throughout. At $1.2 B_*$ the shared
-limit more than halves the mean peak while increasing accounted emissions
-by 5.21\% in DK1 and 3.94\% in DK2. Removing that final 20\% of headroom
-raises the increases to 9.88\% and 8.50\%. A small amount of extra power
-near the minimum peak gives the dispatcher access to cleaner hours.
+Table~\ref{tab:cap} uses chronological order to break forecast ties.
+With 20\% headroom above $B_*$, mean peak power falls by more than
+half relative to site limits alone. Accounted emissions rise by
+5.21\% in DK1 and 3.94\% in DK2. At $B_*$ the increases reach
+9.88\% and 8.50\% as the cap rules out more of the cleanest hours.
