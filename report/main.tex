@@ -32,13 +32,11 @@
 
 \begin{abstract}
 \noindent
-An hourly forecast affects both the timing of a computing job and its
-destination. Using Danish grid data from January 2023 through September
-2026, I evaluate these decisions in two bidding zones over 33 test months.
+A computing fleet can reduce emissions by changing when and where it runs jobs. I study both decisions across two Danish bidding zones over 33 test months.
 An adaptive autoregression with market and renewable indicators reduces
 day-ahead mean absolute error by \DKadaRed\% in DK1 and \DKbdaRed\% in DK2
-relative to diurnal persistence. Trees perform better at the hourly issue
-times for horizons of 1--12 hours. For the 24-hour delivery profile, a
+relative to diurnal persistence. At hourly issue times, boosted trees give lower
+errors than the autoregression at all twelve horizons. For the 24-hour delivery profile, a
 rolling combination of both forecasts gives a mean absolute error of
 22.11\,\gk{} across zones on 963 matched days. Hourly 90\% intervals
 for the difference between zones cover the entire day only 38.94\% of
@@ -48,11 +46,12 @@ over 7\% of planned energy undeliverable. A flow formulation allocates
 every job's energy and certifies a minimum fleet peak of 4.359\,MW.
 In a separate 100-site simulation, cross-zone placement reduces
 accounted emissions by 4.71\% relative to local scheduling with the same
-forecast. These calculations hold the observed grid intensity fixed.
+forecast. Reallocating unfinished jobs each hour reduces the mean cost
+from 67.43 to 64.46\,kg CO$_2$/MWh on the observed grid trajectories.
 \end{abstract}
 
 \section{Information available before delivery}
-A day-ahead forecast determines when a flexible job runs. In a fleet it can also determine where it runs. The first decision depends on the order of hourly intensities within a zone, the second on differences across zones. I first forecast prices before the auction, then use cleared prices to predict hourly carbon intensity. The dispatch experiments compare local scheduling with cross-zone placement. All schedules use the same realised grid intensities for comparison, so the accounting holds grid conditions fixed.
+A computing site that can delay a job needs to know which hours have the lowest carbon intensity. A fleet that can also move the job between sites needs to estimate the difference in emissions and compare it with the cost of a transfer. The Danish auction separates two forecasting tasks. Before bidding closes, historical prices can help predict a price split between zones. After clearing, the published prices become inputs to a carbon forecast for scheduling.
 
 \subsection{Timing of the Danish grid observations}
 \label{sec:data}
@@ -62,9 +61,9 @@ Hourly observations use UTC. The \href{https://www.energidataservice.dk/guides/a
 interprets the end date as midnight in Copenhagen, leaving the final two
 UTC hours of 30 September empty. Only complete days enter the placement study.
 The target is the hourly mean of the five-minute series \texttt{CO2Emis}, the average emission intensity of consumed electricity under the 125\% method.
-Energinet states that these values come from upscaled real-time measurements and that errors are not corrected; hours with fewer than 9 of 12 values are left missing, and values that are negative or form deviations from the trailing five-hour median of more than 100\,\gk{} not shared by Energinet's own schedule-based estimate are removed (\DKaflagged{} hours in DK1 and \DKbflagged{} in DK2, four at daylight-saving transitions).
+I require at least nine readings per hour. Energinet reports that measurement errors may remain in this series. I discard negative observations and flag an hour if its intensity differs by more than 100\,\gk{} from both the trailing five-hour median and the operator's schedule-based estimate. The median includes the current hour and requires at least three readings. This screen removes \DKaflagged{} hours in DK1 and \DKbflagged{} in DK2, four at daylight-saving transitions.
 
-\begin{table}[!htbp]
+\begin{table}[H]
 \centering\small
 \caption{Inputs and the time at which they are assumed known.}
 \label{tab:data}
@@ -73,31 +72,29 @@ Energinet states that these values come from upscaled real-time measurements and
 Dataset & Use & Availability assumed\\
 \midrule
 \texttt{CO2Emis} & target, lags & at the end of each hour (5-min real-time series)\\
-\texttt{Forecasts\_Hour} & day-ahead wind (on- and offshore) and solar forecast & for day $D$, before 12:00 UTC on $D-1$\\
-\texttt{Elspotprices}, \texttt{DayAheadPrices} & day-ahead price of the zone and of DE, NO2, SE3, SE4 & for day $D$, after the auction around 11:00--12:00 UTC on $D-1$\\
-\texttt{CO2EmisProg} & screening and reference & last intraday update is archived; not a day-ahead forecast\\
+\texttt{Forecasts\_Hour} & day-ahead wind (on- and offshore) and solar forecast & by 13:00 Copenhagen time on the eve of local delivery\\
+\texttt{Elspotprices}, \texttt{DayAheadPrices} & day-ahead price of the zone and of DE, NO2, SE3, SE4 & by 13:00 Copenhagen time on the eve of local delivery\\
+\texttt{CO2EmisProg} & screening and reference & final update before delivery\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The \emph{short-term} product is issued every hour $t$ for $t+h$, $h=1,\dots,12$; every input it uses for target hour $t+h$ is available at $t$ under Table~\ref{tab:data}.
-The \emph{day-ahead} product is issued after the hour 15:00--16:00 UTC of day $D-1$ for the 24 UTC hours of day $D$ ($h=9,\dots,32$); it is the input to the scheduling study.
+An hour labelled $t$ begins at $t$ and ends at $t+1$. The hourly forecast uses observations through that hour and predicts the interval starting at $t+h$ for $h=1,\dots,12$. Thus $h=1$ refers to the hour just beginning at issue time. The day-ahead forecast uses the hour beginning at 15:00 UTC on $D-1$. At 16:00 it predicts the 24 hours of UTC day $D$, indexed by $h=9,\dots,32$. Their start times are 8 to 31 hours after issue.
 Energinet updates its archived prognosis (\texttt{CO2EmisProg}) from
 production schedules throughout the day. The archive retains the final
 update, which may arrive shortly before delivery. Its MAE of
 \DKadaMaeProg{} in DK1 and \DKbdaMaeProg{} \gk{} in DK2 thus provides
 an intraday reference for the day-ahead errors.
 
-The adaptive models start on 1 January 2023; the first half of 2023 is a burn-in period, the second half selects the forgetting factors using targets observed by year end, and all reported scores are computed on 1 January 2024--30 September 2026.
+The first half of 2023 initialises the models. The second half selects the forgetting factors using only outcomes observed by year end. Carbon scores require an origin on or after 1 January 2024 and delivery before 1 October 2026. The first day-ahead delivery is therefore 2 January 2024. The pre-auction study uses local delivery dates throughout the 33 test months.
 
-\FloatBarrier
 \input{market}
 \FloatBarrier
 \section{Carbon forecasts for flexible loads}
 \subsection{Predicting hourly carbon intensity}
 Short-term persistence uses $y_t$. Diurnal persistence uses $y_{t+h-24k}$ with $k=\lceil h/24\rceil$, the latest observed value at the target hour of day.
 
-A separate adaptive linear regression predicts each horizon or delivery hour. Both products use recent intensity, a same-hour lag, wind, solar power, zone price, transformed neighbouring price spreads and indicators for absolute spreads below 0.5 EUR/MWh. The short-term design adds wind and price changes and two daily harmonics. The daily design uses trailing mean intensity, local delivery-day means for price and wind, and the hourly price deviation. Market features follow Copenhagen civil dates. For delivery days beyond the noon local cutoff the design substitutes the corresponding values 24 hours earlier. This matters for the last one or two hours of a UTC delivery day.
+A separate adaptive linear regression predicts each horizon or delivery hour. Both products use recent intensity, a same-hour lag, wind, solar power, zone price, transformed neighbouring price spreads and indicators for absolute spreads below 0.5 EUR/MWh. The short-term design adds wind and price changes and two daily harmonics. The daily design uses trailing mean intensity, local delivery-day means for price and wind, and the hourly price deviation. Market features follow Copenhagen civil dates. For an hour whose local delivery date has yet to clear, I use the values 24 hours earlier. This matters for the last one or two hours of a UTC delivery day.
 
 Index the $n$ complete training pairs in order of observation. Recursive least squares computes
 \begin{equation}
@@ -105,19 +102,16 @@ Index the $n$ complete training pairs in order of observation. Recursive least s
 \lambda^n\delta\|\theta\|^2,\qquad \delta=0.01 .
 \end{equation}
 Each pair enters once its target hour has ended. Forgetting therefore counts valid updates.
-The forgetting factor is chosen on 2023H2 from a small grid: $\lambda=\DKalamST$ / \DKalamDA{} (DK1, short-term / day-ahead) and \DKblamST{} / \DKblamDA{} (DK2), i.e.\ effective memories of roughly 8--21 days for the short-term models and 50--100 days for the day-ahead models.
+For each product and zone, I minimise validation MAE averaged over $h=1,3,6,12$ for hourly issues or every third delivery hour starting at midnight for daily issues. The selected hourly and daily values are $(\DKalamST,\DKalamDA)$ in DK1 and $(\DKblamST,\DKblamDA)$ in DK2. Histogram gradient-boosted trees minimise absolute error on the same predictors. Each monthly refit uses the preceding year of resolved pairs.
 
-Histogram gradient-boosted trees use absolute-error loss on the same inputs and are refitted at the start of every month on the preceding year of resolved pairs.
+\paragraph{Predictive distributions.}
+For day-ahead delivery the Gaussian forecast centres on the ARX prediction and updates the variance with weights 0.95 on the previous estimate and 0.05 on the latest squared error at the same delivery hour. A second model estimates quantiles from the ARX forecast, wind, solar output, price and an intercept. At each monthly refit, it uses the previous year of resolved pairs. For residual $u=y-q$ at level $\tau$, the pinball loss is $u(\tau-\mathbf 1\{u<0\})$. A linear programme minimises its weighted sum with weights $0.995^{\text{age in days}}$. Sorting the predictions enforces monotonicity at $0.05,0.1,0.2,\dots,0.9,0.95$. The quantile score (QS) averages the losses across these eleven levels and observations.
 
-\paragraph{Estimation of predictive distributions.}
+Adaptive conformal inference (ACI) \cite{gibbs2021} calibrates each central quantile regression (QR) interval $[L,U]$ separately by delivery hour and target miscoverage $\alpha\in\{0.1,0.2\}$. On observing outcome $y$, I record the score $\max(L-y,y-U)$ and update $a\leftarrow a+0.01(\alpha-\mathrm{err})$, starting at $a=\alpha$. Here $\mathrm{err}$ indicates a miss by the issued set. After 60 scores, the empirical quantile $r$ at level $[1-a]_{[0,1]}$ of the latest 365 available scores gives the next set $[L-r,U+r]$. Its width is $\max(0,U-L+2r)$. An empty set counts as a miss.
 
-The Gaussian forecast uses $\mathcal N(\hat y_{t+h|t},\hat\sigma^2_{h,t})$ with $\hat\sigma^2_{h,t}$ an exponentially weighted mean of past squared errors of the same model.
+At hourly issue times I also estimate distributions for $h=1,2,3,6,9,12$. Each hourly fit uses a variance decay of 0.995. For the quantile regression I take every third eligible training row in time order. Calibration starts after 200 scores, uses up to 1,440 and updates $a$ with step 0.005. Only outcomes observed before the next forecast enter these updates.
 
-Monthly quantile regressions use an intercept, the ARX prediction, wind, solar output and price. For each of the eleven levels $0.05,0.1,0.2,\dots,0.9,0.95$, a linear programme minimises pinball loss on resolved pairs from the preceding year with weights $0.995^{\text{age in days}}$. Sorting the predicted values enforces monotonicity.
-
-Adaptive conformal inference (ACI) \cite{gibbs2021} adjusts both ends of the central quantile regression (QR) interval by the $(1-\alpha_t)$-quantile of recent conformity scores $\max(\hat q_{\mathrm{lo}}-y,\,y-\hat q_{\mathrm{hi}})$, where $\alpha_{t+1}=\alpha_t+\gamma(\alpha-\mathrm{err}_t)$ and $\mathrm{err}_t$ is a miss of an interval whose target has already been observed.
-
-I report mean absolute error (MAE), root mean squared error, the average quantile (pinball) score QS over the eleven levels, interval coverage and width, and Diebold--Mariano tests with Newey--West variance (lag 7 for daily means and lag $h$ for hourly errors).
+I compare point forecasts by mean absolute error (MAE). Diebold--Mariano tests use paired daily mean loss differences for day-ahead forecasts and hourly differences for the other horizons, with Newey--West lags 7 and $h$, respectively.
 
 \subsection{Scheduling under energy requirements}
 \label{sec:sched}
@@ -133,7 +127,7 @@ different hours move together. The risk-averse schedule solves
 \quad\text{s.t.}\ z_s\ge \max(0,c_s^\top p-\eta),\ \mathbf 1^\top p=E,\ 0\le p\le P,
 \end{equation}
 the Rockafellar--Uryasev form of the mean--CVaR$_\alpha$ objective \cite{rockafellar2000}, with $\alpha=0.9$ and $S=500$ scenarios drawn from the QR quantiles through a Gaussian copula \cite{pinson2009}; its correlation matrix is estimated from the normal scores of past probability-integral transforms (complete test days from $D-91$ to $D-2$, with at least 30 required) and shrunk by 10\% towards the identity.
-For each schedule I compute location-based emissions by weighting realised average intensity by hourly consumption.
+For each hour I interpolate the predictive quantiles linearly and extrapolate the two end segments, flooring sampled intensity at zero. Observations outside the quantile grid receive tail probabilities of 0.025 or 0.975 for correlation estimation. At any fixed schedule, minimising over $\eta$ gives the average of the 50 largest scenario costs. Indeed, between ordered costs the slope of the tail term is one minus the number of exceedances divided by 50. I multiply hourly energy in MWh by realised average intensity in \gk{} to obtain kilograms of CO$_2$. Daily regret subtracts the minimum emissions attainable with the realised curve from those of the chosen schedule.
 
 \paragraph{Aggregate bounds for a fleet.}
 \label{sec:fleet}
@@ -157,11 +151,11 @@ Grouping the sites into $k$ clusters of similar windows and using one envelope p
 \label{fig:skill}
 \end{figure}
 
-Over the test period the mean intensity was \DKameanY{} \gk{} in DK1 and \DKbmeanY{} \gk{} in DK2.
+The three day-ahead methods share 23,638 scored hours in DK1 and 23,634 in DK2. Partial days contribute their available hours to the MAE. Mean intensity was \DKameanY{} \gk{} in DK1 and \DKbmeanY{} \gk{} in DK2.
 Day-ahead, the adaptive ARX model reaches an MAE of \DKadaMaeRls{} (DK1) and \DKbdaMaeRls{} \gk{} (DK2), against \DKadaMaeDiur{} and \DKbdaMaeDiur{} for diurnal persistence and \DKadaMaeGbm{} and \DKbdaMaeGbm{} for the boosted trees (Figure~\ref{fig:skill}).
 The improvement over persistence is significant (Diebold--Mariano statistic \DKadmDiurStat, $p\DKadmDiurP$ in DK1; \DKbdmDiurStat, $p\DKbdmDiurP$ in DK2). Against the trees, the adaptive model is significantly better in DK1 (statistic \DKadmGbmStat, $p\DKadmGbmP$), while in DK2 the difference is not significant (\DKbdmGbmStat, $p\DKbdmGbmP$).
-For the short-term product (Table~\ref{tab:st}), persistence is hard to beat at one hour (DK1: \DKastPersOne{} vs \DKastRlsOne; DK2: \DKbstPersOne{} vs \DKbstRlsOne), while at 12 hours the adaptive model is \DKastRedTwelve\% (DK1) and \DKbstRedTwelve\% (DK2) more accurate than persistence.
-Here the trees are more accurate than the adaptive linear model at every horizon, most clearly in DK2 (\DKbstGbmTwelve{} vs \DKbstRlsTwelve{} at 12 hours). A plausible explanation is that with hourly issue times they are trained on about 24 times more pairs per horizon than the day-ahead models, enough to exploit non-linear dependence on the latest observations, whereas with one pair per day the adaptive model's ability to follow slow changes matters more.
+At $h=1$ the ARX model reduces persistence MAE from \DKastPersOne{} to \DKastRlsOne{} in DK1. In DK2 the MAE rises from \DKbstPersOne{} to \DKbstRlsOne{} (Table~\ref{tab:st}). At $h=12$ the relative reductions reach \DKastRedTwelve\% and \DKbstRedTwelve\%, respectively.
+Here the trees are more accurate than the adaptive linear model at every horizon, most clearly in DK2 (\DKbstGbmTwelve{} vs \DKbstRlsTwelve{} at 12 hours). The monthly fits use roughly 24 times as many training pairs per horizon for hourly issues as for daily issues. The two settings also differ in lead time and in the availability of recent measurements, so the comparison cannot isolate the training sample effect.
 
 \begin{table}[!htbp]
 \centering\small
@@ -180,7 +174,7 @@ $h$ & persistence & adaptive ARX & trees & persistence & adaptive ARX & trees\\
 
 \begin{table}[!htbp]
 \centering\small
-\caption{Day-ahead predictive distributions, test period: quantile score (QS), coverage and mean width of the central intervals, and coverage of the 90\% interval in the hours whose median forecast lies in the top quintile.}
+\caption{Day-ahead predictive distributions, test period: quantile score (QS), coverage and mean width of the central intervals, and coverage of the 90\% interval for hours in the top quintile of the QR median within each zone.}
 \label{tab:prob}
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
@@ -198,12 +192,9 @@ DK2 QR + ACI & -- & \DKbcovEightyAci & \DKbwidthEightyAci & \DKbcovNinetyAci & \
 \end{table}
 
 Table~\ref{tab:prob} and Figure~\ref{fig:cov} summarise the day-ahead distributions.
-The Gaussian--EWMA distribution is calibrated on average (90\% coverage \DKacovNinetyGauss\% in DK1, \DKbcovNinetyGauss\% in DK2) and has the best quantile score in DK1, so a recursive variance is a strong baseline.
-It is, however, too narrow where it matters most for a scheduler: in the hours whose median forecast lies in the top quintile its 90\% interval covers only \DKatopGauss\% (DK1) and \DKbtopGauss\% (DK2), whereas quantile regression, which lets the spread grow with the forecast level, covers \DKatopQr\% and \DKbtopQr\%.
-Quantile regression in turn under-covers on average in DK2 (\DKbcovNinetyQr\%), and the adaptive conformal correction restores nominal average coverage in both zones (\DKacovNinetyAci\% and \DKbcovNinetyAci\%) while keeping \DKatopAci\% and \DKbtopAci\% in the top quintile.
-Its yearly coverage stays between \DKaacimin\% and \DKaacimax\% in DK1 but varies more in DK2 (\DKbacimin--\DKbacimax\%; Table~\ref{tab:covyear}), where the step size $\gamma$ trades responsiveness against stability.
+Gaussian intervals achieve \DKacovNinetyGauss\% and \DKbcovNinetyGauss\% coverage overall. In the top fifth of hours ranked by the QR median, coverage falls to \DKatopGauss\% and \DKbtopGauss\%, compared with \DKatopQr\% and \DKbtopQr\% for QR. Using the same ranking for both methods keeps the comparison on common hours. QR covers only \DKbcovNinetyQr\% overall in DK2. Calibration brings overall coverage to \DKacovNinetyAci\% and \DKbcovNinetyAci\%. The adjustment yields six empty sets at the 80\% level and one at the 90\% level across both zones. Annual ACI coverage at the 90\% level stays between \DKaacimin\% and \DKaacimax\% in DK1 but varies more in DK2 (\DKbacimin--\DKbacimax\%; Table~\ref{tab:covyear}).
 
-\begin{figure}[!htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.49\linewidth]{coverage_DK1.pdf}\hfill
 \includegraphics[width=0.49\linewidth]{coverage_DK2.pdf}\\[2pt]
@@ -212,7 +203,7 @@ Its yearly coverage stays between \DKaacimin\% and \DKaacimax\% in DK1 but varie
 \label{fig:cov}
 \end{figure}
 
-\begin{table}[!htbp]
+\begin{table}[H]
 \centering\small
 \caption{Coverage (\%) of the day-ahead 90\% interval by year (2026: January--September).}
 \label{tab:covyear}
@@ -226,17 +217,18 @@ Year & Gaussian & QR & QR+ACI & Gaussian & QR & QR+ACI\\
 \end{tabular}
 \end{table}
 
+\FloatBarrier
 \subsection{Savings at a single site}
-\begin{figure}[!htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{scheduling_value.pdf}
 \caption{Emissions of the flexible energy relative to uniform operation, by the forecast used for scheduling ($E=6$\,MWh/day, $P=1$\,MW).}
 \label{fig:sched}
 \end{figure}
 
-\begin{table}[!htbp]
+\begin{table}[H]
 \centering\small
-\caption{Scheduling results (DK1: \DKabDays{} days, DK2: \DKbbDays{} days). Reduction of emissions of the flexible energy relative to uniform operation, share of the perfect-information reduction, and daily regret relative to perfect information (kg CO$_2$): mean, 95th percentile and the mean of the worst 10\% of days.}
+\caption{Scheduling results (DK1: \DKabDays{} days, DK2: \DKbbDays{} days). Reduction of emissions of the flexible energy relative to uniform operation, share of the perfect-information reduction, and daily regret relative to perfect information (kg CO$_2$): mean, 95th percentile and the mean at or above the 90th percentile.}
 \label{tab:sched}
 \begin{tabular}{@{}lcccccc@{\hspace{1.4em}}cc@{}}
 \toprule
@@ -258,9 +250,11 @@ perfect information & \DKabRedOracle & 100 & 0 & 0 & 0 & & \DKbbRedOracle & 100\
 
 Perfect information would cut the emissions of the flexible energy by \DKabRedOracle\% in DK1 and \DKbbRedOracle\% in DK2 (Figure~\ref{fig:sched}, Table~\ref{tab:sched}).
 Scheduling on diurnal persistence realises \DKabShareDiur\% and \DKbbShareDiur\% of that reduction. The adaptive ARX forecast captures \DKabShareRls\% and \DKbbShareRls\%, respectively.
-With $\beta=0.5$ the 95th percentile of daily regret rises from \DKabRegPnfRls{} to \DKabRegPnfCvar{} kg in DK1 and falls from \DKbbRegPnfRls{} to \DKbbRegPnfCvar{} kg in DK2, but the mean reduction drops by one to two percentage points.
-For a fixed amount of energy shifted within a day only the ranking of the hours matters, and the errors of different hours are positively correlated (mean correlation of the copula normal scores \DKacopCorr{} in DK1 and \DKbcopCorr{} in DK2), so hedging across hours buys little.
-Uncertainty information is likely to matter more for decisions whose cost depends on the level of the intensity, such as a day-ahead flexibility commitment or a carbon budget.
+
+\paragraph{Effect of the risk weight.}
+The scenario-mean schedule holds the forecast distribution fixed and sets $\beta=0$. Raising $\beta$ to 0.5 reduces the 95th percentile of daily regret from \DKabRegPnfScen{} to \DKabRegPnfCvar{}\,kg in DK1 but raises it from \DKbbRegPnfScen{} to \DKbbRegPnfCvar{}\,kg in DK2. Mean realised emissions rise by 5.08 and 4.68\,kg per day, respectively. The paired 95\% intervals are $[2.86,7.43]$ and $[3.04,6.43]$\,kg, using 2,000 circular resamples of seven-day calendar blocks.
+
+The risk objective weights scenarios with high total emissions. A common shock that raises all 24 intensities by $a$ adds $aE$ to every feasible schedule. It can move a scenario into the upper tail while leaving its regret unchanged. Positive mean correlations between hourly copula scores (\DKacopCorr{} and \DKbcopCorr{}) suggest that part of the uncertainty is shared across hours. An operator concerned with missed opportunities could instead penalise the tail of scenario regret.
 
 \section{Feasible schedules for a heterogeneous fleet}
 \subsection{Shortfalls in aggregate schedules}
@@ -270,50 +264,24 @@ Uncertainty information is likely to matter more for decisions whose cost depend
 \caption{Fleet of 30 sites, day-ahead schedules on the adaptive forecast: energy of the aggregate plan that cannot be delivered by the sites, and the optimism of the planned emissions, against the number of aggregate groups ($k=30$ is exact).}
 \label{fig:agg}
 \end{figure}
-With one envelope for the whole fleet, the planned emissions are only \DKacOptOne\% (DK1) lower than those of the exact fleet schedule, but on each of the \DKacDays{} days part of the aggregate profile cannot be followed by the sites: on average \DKacShortOne\% of the daily energy (maximum \DKacShortMaxOne\%) is left undelivered (DK2: \DKbcShortOne\%).
-Clustering sites with similar windows helps only gradually (\DKacShortTen\% with ten groups of three sites, Figure~\ref{fig:agg}): the summed bounds lose the coupling between each site's energy and its own window, and the optimiser concentrates power in exactly the cheap hours where that coupling binds.
-A compact flexibility representation for a fleet therefore needs either a disaggregation guarantee (an inner approximation) or a feedback step that corrects the aggregate commitment.
+One envelope lowers planned DK1 emissions by \DKacOptOne\% relative to the exact fleet solution. On all \DKacDays{} days the sites fall short of the commitment. The mean deficit is \DKacShortOne\% of daily energy, with a maximum of \DKacShortMaxOne\%. In DK2 the mean shortfall is \DKbcShortOne\%. Splitting the sites into two groups reduces the gap in planned emissions but raises the DK1 shortfall from 7.58\% to 7.68\%. The optimiser chooses a different commitment, and each group must deliver its own share. Even ten groups of three sites leave \DKacShortTen\% undeliverable in DK1. The issue is whether a particular set of hours can accommodate the energy assigned to it.
 
 \FloatBarrier
 \input{flexibility}
 \FloatBarrier
 \input{dispatch}
+\FloatBarrier
 
 \section{Discussion}
-Before the auction, price histories help predict a split between zones.
-After clearing, the price spread informs the carbon forecast.
-Scheduling a fixed load locally requires a ranking of hours.
-Moving it across zones also requires an estimate of how much carbon
-the move saves relative to its transfer cost.
+A single site needs a ranking of hours. Cross-zone placement also depends on the size of potential savings. In the two-zone trial, replacing ARX with the combined forecast saves 0.42\,kg/MWh at a fixed transfer limit. Allowing transfers with the same combined forecast saves 3.33\,kg/MWh over local execution. At a fee of 4\,kg/MWh, daily booking incurs a loss, while booking only when predicted savings exceed the fee saves 0.82\,kg/MWh. Once execution starts, the scope for further savings depends on how soon new measurements arrive. A one-hour delay costs more in the replay than using the direct autoregression in place of the combined short-term forecast.
 
-The two-zone trial puts these effects on the same scale. With transfer
-capacity already available, combining forecasts saves an average of
-0.42\,kg/MWh over ARX. Giving the combined forecast access to both
-zones saves 3.33\,kg/MWh over local execution. The second comparison
-changes the feasible assignments. Its value depends on the transfer
-agreement. At a fixed reservation charge of 4\,kg/MWh, enabling
-transfers every day incurs a loss on average. Enabling them only
-when the forecast saving covers the charge retains a gain of
-0.82\,kg/MWh. A validation criterion for this decision could weight
-errors near the reservation threshold by the cost of choosing the
-wrong action.
+The duration of a commitment determines which error to calibrate. Hourly bands cover 90.52\% of individual spreads but only 38.94\% of whole days. An operator who commits to a full day can use the distribution of the largest error over the 24 hours. The wider bands then cover 91.59\% of complete paths.
 
-Forecast calibration also depends on the duration of a commitment.
-An hourly interval is useful for a job that can move again in an hour.
-A day-long commitment exposes the operator to errors at any of the
-24 delivery hours. The drop from 90.52\% hourly coverage to 38.94\%
-whole-day coverage shows how often the hour-by-hour bands miss at least
-one spread. Calibrating the maximum error raises whole-day coverage to
-91.59\% at the cost of wider bands.
+A summed envelope loses the link between jobs and time windows. The flow construction retains that link for divisible energy. The paired model treats each job as indivisible and requires a common window within a pair. Cooling, heterogeneous hardware and communication limits can couple decisions across hours. A larger model could combine thermal flexibility functions \cite{junker2018,madsen2025} with coherent forecasts across time scales \cite{ronlev2026}.
 
-The gap between feasible and aggregate schedules depends on the structure retained in the model. A summed envelope loses the link between jobs and time windows. The flow construction retains that link for divisible energy. The paired model treats each job as indivisible and requires a common window within a pair. Cooling, heterogeneous hardware and communication limits can couple decisions across hours. A larger model could combine thermal flexibility functions \cite{junker2018,madsen2025} with coherent forecasts across time scales \cite{ronlev2026}.
+The placement trial requires complete inputs from both zones. An operational evaluation should specify a fallback for outages and use observed arrival times, deadlines and transfer times to measure late completion.
 
-The comparison covers days with observations and predictions in both
-zones. An operational policy needs a fallback for missing inputs.
-Arrival times, deadlines and transfer completion times would allow a
-replay to account for late jobs alongside energy consumption.
-
-Energinet reports average consumption intensity. Estimating the response of marginal generators, including imports \cite{leerbeck2020}, requires a separate grid model. The archive also lacks a full history of input releases. The replay uses assumed availability times, so later revisions and auction delays remain potential sources of error.
+These emissions use observed average intensity. Estimating marginal generation and imports \cite{leerbeck2020} would require a grid model. The archive lacks a full release history, so auction delays and subsequent data revisions remain sources of uncertainty.
 
 \begin{thebibliography}{99}\small\setlength{\itemsep}{2pt plus 1pt}\setlength{\parskip}{0pt}
 \bibitem{auer2002} P.~Auer, N.~Cesa-Bianchi, Y.~Freund and R.~E.~Schapire. The nonstochastic multiarmed bandit problem. \emph{SIAM Journal on Computing}, 32:48--77, 2002.
@@ -322,7 +290,7 @@ Energinet reports average consumption intensity. Estimating the response of marg
 \bibitem{leerbeck2020} K.~Leerbeck et al. Short-term forecasting of CO$_2$ emission intensity in power grids by machine learning. \emph{Applied Energy}, 277:115527, 2020.
 \bibitem{madsen2025} H.~Madsen et al. Recent trends in demand-side flexibility. In \emph{Energy Informatics (EI.A 2024)}, LNCS 15272, Springer, 2025.
 \bibitem{mukhi} K.~Mukhi and A.~Abate. An exact characterisation of flexibility in populations of electric vehicles. arXiv:2306.16824, 2023.
-\bibitem{nordpool} Nord Pool. \href{https://www.nordpoolgroup.com/en/trading/Day-ahead-trading/Price-calculation}{System price and area price calculations}. Day-ahead market documentation.
+\bibitem{nordpool} Nord Pool. \href{https://www.nordpoolgroup.com/en/the-power-market/Day-ahead-market/}{Day-ahead auction timing} and \href{https://www.nordpoolgroup.com/en/trading/Day-ahead-trading/Price-calculation}{area price calculations}.
 \bibitem{pinson2009} P.~Pinson, H.~Madsen, H.~A.~Nielsen, G.~Papaefthymiou and B.~Kl\"ockl. From probabilistic forecasts to statistical scenarios of short-term wind power production. \emph{Wind Energy}, 12(1):51--62, 2009.
 \bibitem{rockafellar2000} R.~T.~Rockafellar and S.~Uryasev. Optimization of conditional value-at-risk. \emph{Journal of Risk}, 2(3):21--41, 2000.
 \bibitem{ronlev2026} T.~R{\o}nlev-Knudsen, H.~Madsen and J.~K.~M{\o}ller. Online forecast reconciliation using linear models. arXiv:2606.23326, 2026.

@@ -1,6 +1,6 @@
 # Forecasting Danish grid carbon intensity for flexible data-centre load
 
-[Read PDF](https://teamfan.github.io/dk-carbon-intensity-forecasting/danish-carbon-intensity.pdf) · [GitHub](report/main.pdf) · [LaTeX](report/main.tex) · [Results](results/) · [Citation](CITATION.cff)
+[Read PDF](https://teamfan.github.io/dk-carbon-intensity-forecasting/danish-carbon-intensity.pdf) · [GitHub](report/main.pdf) · [LaTeX](report/main.tex) · [Results](results/)
 
 A flexible computing job can move to another hour or to another site.
 In western and eastern Denmark (DK1 and DK2), the scheduling decision
@@ -50,6 +50,14 @@ booking only when forecast savings exceed the charge saves 0.82 kg CO₂/MWh.
 Booking every day costs an extra 0.67 kg CO₂/MWh. These comparisons use
 average consumption intensity and hold the observed grid path fixed.
 
+[Hourly dispatch](src/intraday.py) uses the latest short-term forecasts
+to decide which jobs to start. On the [same 963 days](results/intraday.csv),
+keeping the day-ahead assignments and updating only the start times costs
+65.39 kg CO₂/MWh. Allowing the remaining jobs to change sites costs 64.46,
+compared with 67.43 for the day-ahead schedule. A one-hour delay in the
+forecast feed raises the hourly policy's cost to 65.50 kg CO₂/MWh.
+The replay uses synthetic workloads and a fixed historical grid trajectory.
+
 ## Data
 
 [Energinet, Energi Data Service](https://www.energidataservice.dk/) supplies
@@ -60,6 +68,12 @@ The target requires nine of twelve five-minute readings. The archived
 prognosis includes intraday updates and serves as a screening series and
 reference. The [input construction](src/features.py) applies the release
 times in Table 1 of the report.
+
+The [forecast scores](results/forecast_summary.json) report coverage,
+mean width and the number of empty prediction sets for each calibrated
+interval. If the adjusted endpoints cross, the set has zero width and
+counts as a miss. The [day-ahead forecasts](results/forecasts/) retain
+the individual endpoints. The hourly forecast files stay local.
 
 Energinet's [terms](https://www.energidataservice.dk/terms-and-conditions)
 exclude `Elspotprices` and `DayAheadPrices` from the general licence.
@@ -95,11 +109,17 @@ python src/market.py
 python src/flexibility.py
 python src/make_numbers.py
 python src/policy.py
+python src/intraday.py
 ```
 
 `python src/data.py` fetches the carbon and renewable inputs as well.
 Add `--curl` to use the system HTTPS client or `--skip-download` to use
 the existing raw cache. Both `data/raw/` and `data/processed/` stay local.
+
+With the local hourly tables in place, `python src/intraday.py` needs
+only NumPy, pandas and the archived day-ahead results. It reconstructs
+the 12 short-term autoregressions for each zone, reports the paired
+comparisons and times the dispatch step at three fleet sizes.
 
 The report builds directly from the archived tables and figures with
 `latexmk -cd -pdf report/main.tex`. The two forecast examples are available

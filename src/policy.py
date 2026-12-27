@@ -6,7 +6,6 @@ import pandas as pd
 
 from dispatch import RESULTS, block_interval, dispatch, fleet, panel, replay, blend
 
-
 def choose(context, rewards, days, full=False):
     """Disjoint ridge scores with delayed feedback and an exploration bonus."""
     n, p = context.shape
@@ -25,7 +24,6 @@ def choose(context, rewards, days, full=False):
         actions[i] = score.argmax()
     return actions
 
-
 def intervals(y, forecast):
     """Prequential absolute spread errors. No outcome from D-1 or D enters a radius."""
     err = np.diff(y-forecast, axis=1)[:, 0, :]
@@ -39,7 +37,6 @@ def intervals(y, forecast):
         radii[i, 0] = np.sort(past, axis=0)[k]
         radii[i, 1] = np.sort(past.max(1))[k]
     return radii
-
 
 def exp3(cost, high, days, runs=500, seed=13):
     """Two contexts and independent calendar parities for one-day feedback delay."""
@@ -61,7 +58,6 @@ def exp3(cost, high, days, runs=500, seed=13):
         loss = np.clip(observed[i]/300, 0, 1)
         w[sample, a] -= eta*loss/p[sample, a]
     return observed
-
 
 def compare(df):
     days, (y, arx, trees, _) = panel()
@@ -100,7 +96,6 @@ def compare(df):
     df.attrs["run_sd"] = samples.mean(0).std(ddof=1)
     return df
 
-
 def threshold_mixture(predicted, gain, days, bound=20.):
     """Delayed full-information weights over transfer thresholds.
 
@@ -120,7 +115,6 @@ def threshold_mixture(predicted, gain, days, bound=20.):
         state += eta*act*np.clip(gain[i], -bound, bound)
     return prob
 
-
 def activation(frame):
     """Fixed overhead per enabled day, in kg per MWh of total fleet energy."""
     x = frame.forecast_gain.to_numpy()
@@ -139,7 +133,6 @@ def activation(frame):
                          lower=lo, upper=hi))
     return pd.DataFrame(rows)
 
-
 def timing():
     """Measure only the in-memory dispatch kernel on fixed forecast curves."""
     _, (_, arx, _, _) = panel()
@@ -153,8 +146,11 @@ def timing():
             times.append((perf_counter_ns()-start)/1e6)
         print(n, "sites, median/p95 ms", np.percentile(times[20:], [50, 95]))
 
-
 if __name__ == "__main__":
+    for area in ("DK1", "DK2"):
+        single = pd.read_csv(RESULTS / f"schedule_{area}.csv", index_col="day", parse_dates=True)
+        extra = (1000*(single["cvar_b0.5"]-single.scen_mean)).asfreq("D")
+        print(area, "mean-CVaR minus scenario mean, kg/day", extra.mean(), block_interval(extra))
     result = compare(replay())
     result.to_csv(RESULTS / "dispatch.csv", float_format="%.8f")
     sensitivity = activation(result)

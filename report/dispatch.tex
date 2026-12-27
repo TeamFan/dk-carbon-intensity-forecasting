@@ -84,15 +84,16 @@ on the fitted forecasts and fleet. Reoptimising at tolls of 0, 15 and 30 kg
 gives placement gains of 3.82, 2.46 and 1.51\,kg/MWh. The largest gains
 thus come from access to different locations.
 
-Can a daily selector anticipate the days on which local execution wins?
-The actions are local and transferable dispatch with the combined forecast.
-For action $a$, let $c_a$ denote realised cost per MWh. The context $x$
+To test whether a selector can anticipate costly transfers, I let it choose
+between local and transferable dispatch with the combined forecast.
+For action $a$, let $c_a$ and $\widehat c_a$ be realised and predicted cost per MWh. The context $x$
 contains an intercept, predicted placement gain divided by 10, mean absolute
 ARX--tree disagreement divided by 20 and mean hourly spread radius divided
 by 50. I initialise $A_a=I$, $b_a=0$, choose the largest
 $x^\top A_a^{-1}b_a+0.25\sqrt{x^\top A_a^{-1}x}$, and add $xx^\top$
 and $x(\widehat c_{\rm local}-c_a)/50$ to the respective statistics once
-the day resolves. Updating only the chosen action permits transfers on
+the full delivery day is observed. A decision for day $D$ can therefore
+use feedback only through $D-2$. Updating only the chosen action permits transfers on
 97.0\% of days and costs 67.48\,kg/MWh. Updating both using the public
 intensity curves costs 67.44. The former's paired excess over always allowing
 transfers is 0.042\,kg/MWh (seven-day interval $[-0.003,0.114]$).
@@ -187,3 +188,108 @@ At $f=4$ the direct rule gains 0.27\,kg/MWh over the mixture, with a paired
 seven-day block interval of $[0.21,0.34]$ for the two realised policy paths.
 Table~\ref{tab:fee} treats the costs as scenarios. The price of an actual
 reservation would depend on the infrastructure and service contract.
+
+\section{Hourly scheduling of unfinished jobs}
+At 16:00 UTC the operator can assign jobs for the next day. As the day
+unfolds, new observations become available before many jobs have started.
+I use the same 963 days to measure the separate contributions of changing
+start times and changing sites. Each decision commits one hour of work.
+All running jobs finish within that hour.
+
+\subsection{Updating forecasts for the remaining hours}
+Let $b_{zh}$ be the combined day-ahead forecast in zone $z$ for delivery
+hour $h$. At the start of hour $t$, the newest observed hour is $t-1$.
+For $j=h-t+1$ between 1 and 12, let $a_{zhj}$ be the direct ARX forecast
+with that lead, using the coefficients available at this issue time.
+The updated forecast is
+\[
+ \widehat c_{zh\mid t}=b_{zh}+\theta_{zj}(a_{zhj}-b_{zh}),\qquad
+ \theta_{zj}=\left[
+  \frac{\sum (a_{zhj}-b_{zh})(y_{zh}-b_{zh})}
+       {\sum (a_{zhj}-b_{zh})^2}\right]_{[0,1]} .
+\]
+The sums run over hours with both forecasts on complete paired days
+from $D-91$ through $D-2$. Coefficients stay fixed during day $D$.
+I set $\theta_{zj}=0$ with fewer than 60 complete days or a zero
+denominator and retain $b_{zh}$ outside the short-term horizon or when
+$a_{zhj}$ is missing. A delayed feed uses lead $j+1$ and observations
+through $t-2$. To separate the effect of combining forecasts from the
+value of a new observation, I also set $\theta_{zj}=1$ wherever the
+short-term forecast is available. Across both zones the ordinary
+feed supplies 427,212 of 427,572 updates for delivery within the day.
+The remaining 360 use the day-ahead value.
+
+\paragraph{Feasibility after an execution.}
+For one pair, let $q_1,q_2$ be completed job counts and $r$ the number
+of remaining hours in its common window, including the present hour
+when eligible. If $u$ jobs move on balance to DK1, the sites still need
+$3+u-q_1$ and $3-u-q_2$ slots. Requiring both numbers to lie between
+zero and $r$ gives the full set of feasible integer transfers
+\[
+ \max\{-2,q_1-3,3-q_2-r\}\le u\le
+ \min\{2,q_1+r-3,3-q_2\}.
+\]
+Jobs start locally until the three local jobs have run. Each additional
+start then consumes a transfer. Jobs are interchangeable within a pair,
+so this convention realises the terminal transfer count $|u|$ without
+sending work in both directions.
+
+Project zero onto each interval and deduct the sum of absolute projections
+from the fleet budget. These transfers are compulsory for any completion.
+For each pair, sort the unexpired slots by the updated forecasts and
+apply the marginal savings rule to the residual counts. When an interval
+excludes zero, only moves farther from zero can be added. Otherwise the
+first profitable move fixes the direction. In either case the savings
+are nonincreasing, giving a minimum-cost completion for the current
+forecasts. Executing only its first hour leaves the rest as a feasible
+continuation. Induction gives completion by every deadline, even if the
+next forecast reverses the ordering of slots.
+
+\subsection{Value of the hourly decisions}
+Fixing each pair's transfer count at its day-ahead value isolates the
+timing decision. This saves 2.04\,kg CO$_2$/MWh on average
+(Table~\ref{tab:hourly}). Letting both decisions respond to forecasts
+saves a further 0.93, with a paired seven-day block interval of
+$[0.80,1.06]$. The fleet averages 27.51 transfers per day, down from
+29.01 under the day-ahead schedule. The improvement therefore comes
+with fewer transfers. Across days the median saving relative to day-ahead placement
+is 2.27\,kg/MWh. On 776 days the joint policy saves 4.10\,kg/MWh
+on average. On the other 187 days it costs an additional 1.71\,kg/MWh
+on average.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Hourly decisions on 963 matched days. Cost and savings are in
+kg CO$_2$/MWh including the transfer charge. Each row uses the day-ahead
+schedule with the same transfer allowance as its baseline. Intervals use
+2,000 seven-day block resamples. The last column counts days on which
+the hourly policy costs more.}
+\label{tab:hourly}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Hourly policy & Baseline & Cost & Saving & 95\% interval & Costlier days \\
+\midrule
+Local execution & 70.77 & 68.45 & 2.32 & $[2.04,2.60]$ & 232 \\
+Fixed destinations & 67.43 & 65.39 & 2.04 & $[1.80,2.29]$ & 246 \\
+Joint, direct ARX & 67.43 & 64.77 & 2.66 & $[2.36,2.96]$ & 214 \\
+Joint, combined & 67.43 & 64.46 & 2.97 & $[2.68,3.27]$ & 187 \\
+Joint, one hour late & 67.43 & 65.50 & 1.93 & $[1.68,2.18]$ & 274 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The joint policy with combined forecasts closes 34.1\% of the gap
+between the day-ahead cost and the 58.72\,kg/MWh attainable with perfect
+information. Its savings average 2.92, 2.70 and 3.39\,kg/MWh in the
+three successive test years. With 28-day blocks the interval for the
+pooled saving is $[2.59,3.37]$. Using the direct ARX forecast alone
+costs 0.31 more $[0.21,0.41]$. Delaying the feed by an hour has a larger
+effect, raising cost by 1.04 $[0.89,1.20]$. A schedule that waits for a
+cleaner hour can lose an opportunity that a later forecast cannot recover.
+
+On the same arm64 platform, the median time to find an hourly completion
+was 0.062, 0.144 and 0.256\,ms at 100, 500 and 1,000 sites.
+The corresponding 95th percentiles were 0.073, 0.173 and 0.406\,ms.
+Each run processes the final 22 matched days in order and times 500
+calls after 28 warm-ups. The measurement starts with the forecast in
+memory and ends when the current action is available.
